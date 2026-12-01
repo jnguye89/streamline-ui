@@ -1,6 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { ProfileComponent } from './profile.component';
+import { of, throwError } from 'rxjs';
+import { Video } from '../../models/video.model';
+import { DeviceAuthService } from '../../services/device-auth.service';
 import { TEST_PROVIDERS } from '../../../testing/test-providers';
 
 describe('ProfileComponent', () => {
@@ -20,5 +23,68 @@ describe('ProfileComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  describe('who can watch', () => {
+    let video: Video;
+    let save: jasmine.Spy;
+
+    beforeEach(() => {
+      spyOn(TestBed.inject(DeviceAuthService), 'getAccessToken').and.returnValue('token');
+      video = { id: 7, user: 'me', videoPath: 'a', processedPath: '', visibility: 'free' };
+      component.videos = [video];
+      save = spyOn((component as any).videoService, 'setVisibility').and.callFake((id: number, c: object) => of({ id, ...c }));
+      fixture.detectChanges();
+    });
+
+    const card = () => fixture.nativeElement.querySelector('.card') as HTMLElement;
+
+    it('a key sets its type; the same key again makes it private', () => {
+      card().focus();
+      component.pressVisibilityKey('subscribers');
+      expect(video.visibility).toBe('subscribers');
+      expect(component.keyLabel('subscribers')).toBe('Private');
+      component.pressVisibilityKey('subscribers');
+      expect(video.visibility).toBe('private');
+    });
+
+    it('a key does nothing once focus has left the card', () => {
+      card().focus();
+      card().blur();
+      component.pressVisibilityKey('subscribers');
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    it('rent or buy goes on to the prices and shows them on the card', () => {
+      const open = spyOn(component, 'openVisibility');
+      card().focus();
+      component.pressVisibilityKey('rent_buy');
+      fixture.detectChanges();
+      expect(open).toHaveBeenCalledWith(video, true);
+      expect(card().querySelector('.chip--top')?.textContent).toContain('$2.99 · $9.99');
+    });
+
+    it('A on your own video opens who can watch', () => {
+      const open = spyOn(component, 'openVisibility');
+      card().click();
+      expect(open).toHaveBeenCalledWith(video);
+    });
+
+    it('leaves the video as it was when saving fails', () => {
+      const snack = spyOn((component as any).snack, 'open');
+      save.and.returnValue(throwError(() => new Error('offline')));
+      component.setVisibility(video, 'private');
+      expect(video.visibility).toBe('free');
+      expect(snack).toHaveBeenCalled();
+    });
+
+    it('a viewer cannot change it and does not see private videos', () => {
+      component.userId = 'someone-else';
+      component.currentUserSub = 'me';
+      component.setVisibility(video, 'private');
+      expect(save).not.toHaveBeenCalled();
+      video.visibility = 'private';
+      expect(component.shownVideos).toEqual([]);
+    });
   });
 });

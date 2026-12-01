@@ -739,6 +739,7 @@ describe('StreamComponent', () => {
         undefined,
         true,
         [StreamPlatform.TWITCH, StreamPlatform.KICK],
+        { visibility: 'free', rentPriceCents: null, buyPriceCents: null },
       );
       expect(state(StreamPlatform.TWITCH)).toBe('live');
       expect(state(StreamPlatform.KICK)).toBe('live');
@@ -775,8 +776,98 @@ describe('StreamComponent', () => {
         undefined,
         true,
         [StreamPlatform.TWITCH],
+        { visibility: 'free', rentPriceCents: null, buyPriceCents: null },
       );
       expect(state(StreamPlatform.KICK)).toBe('off');
+    });
+
+    describe('who can watch', () => {
+      const box = () => fixture.nativeElement.querySelector('.cam-box') as HTMLElement;
+      const press = (label: string) => {
+        const button = Array.from(box().querySelectorAll('button')).find(
+          (b) => b.textContent?.trim() === label || b.getAttribute('aria-label') === label,
+        )!;
+        button.click();
+        fixture.detectChanges();
+      };
+      const on = () =>
+        Array.from(box().querySelectorAll('[aria-pressed="true"]')).map((b) => b.textContent?.trim());
+
+      it('offers the four types, starts on Free, and hides When', () => {
+        const names = Array.from(box().querySelectorAll('.who-opt')).map((b) => b.textContent?.trim());
+        expect(names).toEqual(['Free', 'Free with ads', 'Subscribers', 'Rent or buy']);
+        expect(on()).toEqual(['Free']);
+        expect(box().textContent).toContain('Public by default');
+        expect(box().textContent).not.toContain('When');
+        expect(box().textContent).not.toContain('Tomorrow');
+      });
+
+      it('sends the choice when going live, and says the live is still open to everyone', async () => {
+        press('Subscribers');
+        expect(on()).toEqual(['Subscribers']);
+        expect(box().textContent).toContain('Everyone can watch this live for now.');
+        expect(box().textContent).toContain('saved as Subscribers');
+        await goLive();
+        expect(streamService.start.calls.mostRecent().args[4]).toEqual({
+          visibility: 'subscribers', rentPriceCents: null, buyPriceCents: null,
+        });
+      });
+
+      it('rent or buy shows the prices and always keeps one', async () => {
+        press('Rent or buy');
+        expect(on()).toEqual(['Rent or buy', '$2.99', '$9.99']);
+        press('Rent for $4.99');
+        press('Buy for $9.99');
+        press('Rent for $4.99');
+        expect(on()).toEqual(['Rent or buy', '$4.99']);
+        expect(box().textContent).toContain('saved as Rent or buy · $4.99');
+        await goLive();
+        expect(streamService.start.calls.mostRecent().args[4]).toEqual({
+          visibility: 'rent_buy', rentPriceCents: 499, buyPriceCents: null,
+        });
+      });
+
+      const chips = () =>
+        Array.from(fixture.nativeElement.querySelectorAll('.cam-chips .cam-chip') as NodeListOf<HTMLElement>)
+          .map((c) => c.textContent?.trim());
+
+      (
+        [
+          ['Free', 'Public'],
+          ['Free with ads', 'Public · with ads'],
+          ['Subscribers', 'Public · saved as Subscribers'],
+          ['Rent or buy', 'Public · saved as Rent or buy'],
+        ] as const
+      ).forEach(([choice, label]) => {
+        it(`swaps Go live for LIVE while on air (${choice})`, async () => {
+          press(choice);
+          expect(chips()).toEqual(['Go live']);
+          await goLive();
+          expect(chips()).toEqual(['LIVE', label]);
+          isLive$.next(false);
+          fixture.detectChanges();
+          expect(chips()).toEqual(['Go live']);
+        });
+      });
+
+      it('does not say LIVE until the start is confirmed', async () => {
+        let confirm!: (r: { ok: true; multistream: [] }) => void;
+        streamService.start.and.returnValue(new Promise((resolve) => (confirm = resolve)));
+        const going = goLive();
+        await new Promise((resolve) => setTimeout(resolve));
+        fixture.detectChanges();
+        expect(fixture.componentInstance.isLive).toBeTrue();
+        expect(chips()).toEqual(['Go live']);
+        confirm({ ok: true, multistream: [] });
+        await going;
+        expect(chips()).toEqual(['LIVE', 'Public']);
+      });
+
+      it('cannot be changed while live', async () => {
+        await goLive();
+        fixture.componentInstance.selectWho('subscribers');
+        expect(fixture.componentInstance.whoCanWatch.visibility).toBe('free');
+      });
     });
 
     it('stays live and explains when a restream fails to start', async () => {

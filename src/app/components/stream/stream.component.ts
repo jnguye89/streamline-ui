@@ -34,6 +34,17 @@ import { StreamService } from "../../services/stream.service";
 import { UserService } from "../../services/user.service";
 import { AgeService, MIN_GO_LIVE_AGE } from "../../services/age.service";
 import { BirthdayPromptService } from "../../services/birthday-prompt.service";
+import {
+  BUY_PRICES,
+  RENT_PRICES,
+  VIDEO_VISIBILITY_OPTIONS,
+  VideoVisibility,
+  VideoVisibilityState,
+  formatPrice,
+  formatPrices,
+  togglePrice,
+  visibilityChange,
+} from "../../models/video-visibility.model";
 import { MultistreamStatus } from "../../models/multistream.model";
 import { StreamPlatform } from "../../models/stream-key.model";
 import {
@@ -131,6 +142,19 @@ export class StreamComponent
   chatMessages: (ChatMessage & { key: string })[] = [];
   chatText = '';
 
+  /** The When row (planned lives) is hidden until the API can plan one. */
+  readonly showWhen = false;
+  /** Who can watch, for the next live and its recording. No Private: the live itself is public. */
+  readonly whoOptions = VIDEO_VISIBILITY_OPTIONS.filter((o) => o.value !== 'private');
+  readonly rentPrices = RENT_PRICES;
+  readonly buyPrices = BUY_PRICES;
+  readonly price = formatPrice;
+  whoCanWatch: VideoVisibilityState = {
+    visibility: 'free',
+    rentPriceCents: null,
+    buyPriceCents: null,
+  };
+
   readonly restreamTargets = RESTREAM_TARGETS;
   /** Platforms the user has saved credentials for (profile > streaming). */
   private restreamAvailable = new Set<StreamPlatform>();
@@ -220,6 +244,39 @@ export class StreamComponent
   /** Where the gain mark sits on the meter (gain is 0-1 in MediaInputService). */
   markPercent(level: number): number {
     return Math.round(Math.min(1, Math.max(0, level)) * 100);
+  }
+
+  selectWho(visibility: VideoVisibility): void {
+    if (this.isLive || this.isStarting) return;
+    this.whoCanWatch = visibilityChange(this.whoCanWatch, visibility);
+  }
+
+  /** On the picked price it turns that one off; one always stays on. */
+  selectPrice(kind: 'rentPriceCents' | 'buyPriceCents', cents: number): void {
+    if (this.isLive || this.isStarting) return;
+    this.whoCanWatch = togglePrice(this.whoCanWatch, kind, cents) ?? this.whoCanWatch;
+  }
+
+  /** "Subscribers", or "Rent or buy · $2.99 · $9.99". */
+  get whoLabel(): string {
+    const { visibility } = this.whoCanWatch;
+    const label = VIDEO_VISIBILITY_OPTIONS.find((o) => o.value === visibility)!.label;
+    return visibility === 'rent_buy' ? `${label} · ${formatPrices(this.whoCanWatch)}` : label;
+  }
+
+  /** Live and listed: not while the start is still being confirmed. */
+  get onAir(): boolean {
+    return this.isLive && !this.isStarting;
+  }
+
+  /** The chip beside LIVE. Always "Public", as nothing limits who can watch a live yet. */
+  get onAirWho(): { icon: string; label: string } {
+    const option = VIDEO_VISIBILITY_OPTIONS.find((o) => o.value === this.whoCanWatch.visibility)!;
+    const label = {
+      free: 'Public',
+      free_ads: 'Public · with ads',
+    }[option.value as string] ?? `Public · saved as ${option.label}`;
+    return { icon: option.icon, label };
   }
 
   /** "Sat", "Sun"... for the When row: days after tomorrow. */
@@ -704,6 +761,7 @@ export class StreamComponent
         undefined,
         true,
         this.selectedRestreams,
+        this.whoCanWatch,
       );
       this.applyMultistreamResult(response?.multistream ?? []);
     } catch {

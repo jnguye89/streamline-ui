@@ -58,15 +58,15 @@
     <span class="cam-ic" [style.--ic]="icon('mic')"></span>Podcast
   </span>
   <span class="cam-chip cam-chip--right">
-    <span class="cam-ic" [style.--ic]="icon('lock')"></span>Private by default
+    <span class="cam-ic" [style.--ic]="icon('globe')"></span>Public by default
   </span>
 
   <div class="cam-dock">
     <div class="cam-box" *ngIf="!isRecording && !showUserPicker">
       <div class="cam-note cam-note--plain">
-        <span class="cam-ic" [style.--ic]="icon('lock')"></span>
-        <span><b>Private by default.</b> Records you. You can invite people once you are recording.
-          Saved to your profile as Private; you choose who can watch after.</span>
+        <span class="cam-ic" [style.--ic]="icon('globe')"></span>
+        <span><b>Public by default.</b> Records you and the people you call.
+          Saved to your profile as Free; you can make it Private there after.</span>
       </div>
     </div>
 
@@ -87,10 +87,6 @@
       </div>
 
       <span class="cam-sep"></span>
-
-      <span class="cam-private cam-private--on">
-        <span class="cam-ic" [style.--ic]="icon('lock')"></span>Private<span class="cam-onoff">On</span>
-      </span>
 
       <!-- Simulcast is for lives, so the circles are greyed out here. -->
       <span class="cam-circle cam-circle--dim" aria-hidden="true">s</span>
@@ -116,7 +112,7 @@
         <span class="cam-ic" [style.--ic]="icon('mic')"></span>
         <span class="cam-action__text">
           <span class="cam-action__title">{{ isRecording ? 'Stop recording' : 'Podcast' }}</span>
-          <span class="cam-action__sub">{{ isRecording ? 'Recording…' : 'Record · private by default' }}</span>
+          <span class="cam-action__sub">{{ isRecording ? 'Recording…' : 'Record · public by default' }}</span>
         </span>
       </button>
 

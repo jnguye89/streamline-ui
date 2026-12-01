@@ -6,6 +6,7 @@ import { exhaustMap, firstValueFrom, map, Observable, Subject, takeUntil, timer 
 import { AgoraTokenResponse } from "../models/agora/agora.model";
 import { PublishResponse } from "../models/multistream.model";
 import { StreamPlatform } from "../models/stream-key.model";
+import { VideoVisibilityState } from "../models/video-visibility.model";
 
 export type StreamUpdate = { id: number; phase: string; wowzaState?: string; errorMessage?: string; };
 
@@ -19,12 +20,15 @@ export class StreamService {
         return this.http.post<AgoraTokenResponse>(`${this.apiUrl}/stream/ensure`, { channelName });
     }
 
-    /** `multistream` lists the platforms to also restream to (using the user's saved stream keys). */
-    async start(channelName: string, uid?: number, isStreaming: boolean = true, multistream: StreamPlatform[] = []): Promise<PublishResponse> {
+    /**
+     * `multistream` lists the platforms to also restream to (using the user's saved stream keys).
+     * `whoCanWatch` is saved with the live and given to its recording.
+     */
+    async start(channelName: string, uid?: number, isStreaming: boolean = true, multistream: StreamPlatform[] = [], whoCanWatch?: VideoVisibilityState): Promise<PublishResponse> {
         // stop any existing heartbeat
         // this.stop();
         console.log('start stream service, channel: ', channelName, ' isStreaming: ', isStreaming);
-        const response = await this.publish(channelName, isStreaming, multistream);
+        const response = await this.publish(channelName, isStreaming, multistream, whoCanWatch);
 
         if (isStreaming) {
             // fire immediately, then every 10s
@@ -40,8 +44,8 @@ export class StreamService {
         return response;
     }
 
-    private publish(channelName: string, isStreaming: boolean, multistream: StreamPlatform[] = []): Promise<PublishResponse> {
-        return firstValueFrom(this.http.put<PublishResponse>(`${this.apiUrl}/stream/publish`, { channelName, isStreaming, multistream }));
+    private publish(channelName: string, isStreaming: boolean, multistream: StreamPlatform[] = [], whoCanWatch?: VideoVisibilityState): Promise<PublishResponse> {
+        return firstValueFrom(this.http.put<PublishResponse>(`${this.apiUrl}/stream/publish`, { channelName, isStreaming, multistream, whoCanWatch }));
     }
 
     async stopLive(channelName: string): Promise<void> {

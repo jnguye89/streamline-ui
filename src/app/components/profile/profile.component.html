@@ -20,7 +20,7 @@
       <span class="tile-icon"><span class="ic" [style.--ic]="icon('record')"></span></span>
       <span class="tile-text">
         <span class="tile-title">Record</span>
-        <span class="tile-sub">Private by default</span>
+        <span class="tile-sub">Public by default</span>
       </span>
     </button>
 
@@ -91,7 +91,7 @@
   <!-- The videos (R1 #6): 4 across, 16:9 -->
   <div class="grid">
     <div *ngFor="let video of shownVideos" class="card" gamepadFocusable tabindex="0"
-         (focus)="focusedVideo = video" (click)="onTileClick($event)">
+         [attr.data-video-id]="video.id" (focus)="focusedVideo = video" (click)="onTileClick($event, video)">
       <img *ngIf="video.thumbnailUrl" class="card-media" [src]="video.thumbnailUrl" alt="" />
       <video *ngIf="!video.thumbnailUrl && video.source !== 'YOUTUBE'" class="card-media video-player"
         [src]="(video.processedPath ?? video.videoPath) + '#t=0.1'" preload="metadata" loop playsinline
@@ -122,14 +122,14 @@
 
   <!-- Key line (R1 #7). Owner and viewer each get their own. -->
   <div *ngIf="isOwnProfile" class="keyline">
-    <span class="key"><span class="cap cap--sq">LB</span>Free</span>
-    <span class="key"><span class="cap cap--sq">RB</span>Free with ads</span>
-    <span class="key"><span class="cap cap--sq">LT</span>Subscribers</span>
-    <span class="key"><span class="cap cap--sq">RT</span>Rent or buy</span>
+    <span class="key"><span class="cap cap--sq">LB</span>{{ keyLabel('free') }}</span>
+    <span class="key"><span class="cap cap--sq">RB</span>{{ keyLabel('free_ads') }}</span>
+    <span class="key"><span class="cap cap--sq">LT</span>{{ keyLabel('subscribers') }}</span>
+    <span class="key"><span class="cap cap--sq">RT</span>{{ keyLabel('rent_buy') }}</span>
     <span class="keyline-sep"></span>
     <span class="key"><span class="cap">A</span>More</span>
     <span class="key"><span class="cap">X</span>On my channel</span>
-    <span class="key"><span class="cap">Y</span>Play</span>
+    <button class="key key--btn" (click)="playFocusedVideo()"><span class="cap">Y</span>Play</button>
     <button *ngIf="isAuthenticated$ | async" class="key key--btn" (click)="openAccount()">
       <span class="cap">+</span>Menu
     </button>

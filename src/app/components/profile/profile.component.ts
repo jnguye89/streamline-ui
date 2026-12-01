@@ -25,23 +25,16 @@ import { RouterLink } from "@angular/router";
 import { UserService } from "../../services/user.service";
 import { AccountDialog } from "./account.dialog";
 import { VideoOptionsDialog } from "./video-options.dialog";
+import { MatSnackBar, MatSnackBarModule } from "@angular/material/snack-bar";
+import { Video } from "../../models/video.model";
+import { VIDEO_VISIBILITY_OPTIONS, VISIBILITY_KEYS, VideoVisibility, formatPrices, visibilityChange } from "../../models/video-visibility.model";
+import { VisibilityDialog } from "./visibility.dialog";
 import { UserAvatarComponent } from "../user-avatar/user-avatar.component";
-
-// Who can watch a video. The API does not send this yet; when it does,
-// each card gets its top-left chip from VISIBILITY_BADGES.
-type Visibility = 'private' | 'free' | 'free_ads' | 'subscribers' | 'rent_buy';
-const VISIBILITY_BADGES: Record<Visibility, { icon: string; label: string; light?: boolean }> = {
-  private: { icon: 'lock', label: 'Private', light: true },
-  free: { icon: 'globe', label: 'Free' },
-  free_ads: { icon: 'ads', label: 'Free · ads' },
-  subscribers: { icon: 'star', label: 'Subscribers' },
-  rent_buy: { icon: 'tag', label: 'Rent or buy' },
-};
 
 @Component({
   selector: "app-profile",
   standalone: true,
-  imports: [MatIconModule, MatTooltipModule, MatButtonModule, FlexLayoutModule, CommonModule, RouterLink, UserAvatarComponent, GamepadFocusableDirective, SafeUrlPipe, CompactCountPipe],
+  imports: [MatIconModule, MatSnackBarModule, MatTooltipModule, MatButtonModule, FlexLayoutModule, CommonModule, RouterLink, UserAvatarComponent, GamepadFocusableDirective, SafeUrlPipe, CompactCountPipe],
   providers: [VideoService],
   templateUrl: "./profile.component.html",
   styleUrl: "./profile.component.scss",
@@ -64,6 +57,9 @@ export class ProfileComponent implements OnInit, OnDestroy {
   simulcastCount = 0;
   // Video id -> "m:ss" / "h:mm:ss", filled in as each card's metadata loads.
   durations: Record<number, string> = {};
+
+  private savingVisibility = new Set<number>();
+  private destroyed = false;
 
   // Viewer view: the profile owner's name, from the API.
   ownerName = '';
@@ -95,6 +91,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
     private store: PlayerStateService,
     private dialog: MatDialog,
     private userService: UserService,
+    private snack: MatSnackBar,
     private readonly gamepadNavigation: GamepadNavigationService
   ) { }
 
@@ -102,9 +99,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
     this.userId = this.route.snapshot.paramMap.get("id");
     this.showPreviousButton = !!this.store.snapshot;
 
-    // Y plays the focused video (the key line says "Y Play"). Hold-Y to
-    // delete needs hold support in GamepadNavigationService; until then
-    // delete is the trash button on the card.
+    // Y plays the focused video, holding Y deletes it (after asking).
     this.deviceAuth.user$.pipe(first()).subscribe(user => {
       this.currentUserSub = user?.sub ?? null;
       if (user && this.isOwnProfile) this.loadSimulcastCount();
@@ -155,6 +150,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.destroyed = true;
     this.gamepadNavigation.clearAuxButtonActions();
     if (!this.isOwnProfile && this.showPreviousButton) this.gamepadNavigation.setBackAction(null);
     this.destroy$.next();
@@ -178,7 +174,13 @@ export class ProfileComponent implements OnInit, OnDestroy {
   }
 
   private bindOwnerButtons(): void {
-    this.gamepadNavigation.setAuxButtonActions({ y: () => this.playFocusedVideo() });
+    this.gamepadNavigation.setAuxButtonActions({
+      y: () => this.playFocusedVideo(),
+      lb: () => this.pressVisibilityKey(VISIBILITY_KEYS.lb),
+      rb: () => this.pressVisibilityKey(VISIBILITY_KEYS.rb),
+      lt: () => this.pressVisibilityKey(VISIBILITY_KEYS.lt),
+      rt: () => this.pressVisibilityKey(VISIBILITY_KEYS.rt),
+    }, { y: () => this.deleteFocusedVideo() });
   }
 
   openYoutubeChannels(): void {
@@ -204,10 +206,85 @@ export class ProfileComponent implements OnInit, OnDestroy {
   }
 
   badgeFor(video: any) {
-    const badge = VISIBILITY_BADGES[video?.visibility as Visibility] ?? null;
-    // A viewer sees Subscribers videos as locked (handoff mockup 30).
-    if (badge && video.visibility === 'subscribers' && !this.isOwnProfile) return { ...badge, icon: 'lock' };
-    return badge;
+    const option = VIDEO_VISIBILITY_OPTIONS.find(o => o.value === video?.visibility);
+    if (!option) return null;
+    return {
+      // A viewer sees Subscribers videos as locked (handoff mockup 30).
+      icon: option.value === 'subscribers' && !this.isOwnProfile ? 'lock' : option.icon,
+      label: (option.value === 'rent_buy' && formatPrices(video)) || option.chip || option.label,
+      light: option.value === 'private',
+    };
+  }
+
+  // One press of LB/RB/LT/RT: that type, or Private when it already is that
+  // type (handoff mockup 02, whose key line then reads "Private").
+  keyLabel(type: VideoVisibility): string {
+    const value = this.focusedVideo?.visibility === type ? 'private' : type;
+    return VIDEO_VISIBILITY_OPTIONS.find(o => o.value === value)!.label;
+  }
+
+  pressVisibilityKey(type: VideoVisibility): void {
+    // Only for a card that visibly has focus: not from the tiles, and not
+    // from a dialog (its confirm buttons keep this page's keys bound).
+    const video = this.focusedVideo;
+    const active = document.activeElement as HTMLElement | null;
+    if (!video || this.dialog.openDialogs.length || active?.dataset['videoId'] !== String(video.id)) return;
+    this.setVisibility(video, video.visibility === type ? 'private' : type);
+  }
+
+  setVisibility(video: Video, visibility: VideoVisibility): void {
+    if (!this.canEdit || this.savingVisibility.has(video.id)) return;
+    this.savingVisibility.add(video.id);
+    this.videoService.setVisibility(video.id, visibilityChange(video, visibility)).pipe(first()).subscribe({
+      next: saved => {
+        this.savingVisibility.delete(video.id);
+        const { rentPriceCents, buyPriceCents } = saved;
+        Object.assign(video, { visibility: saved.visibility, rentPriceCents, buyPriceCents });
+        // Still on that card: straight to the prices (handoff mockup 03).
+        if (saved.visibility === 'rent_buy' && this.focusedVideo === video && !this.dialog.openDialogs.length) {
+          this.openVisibility(video, true);
+        }
+      },
+      error: () => {
+        this.savingVisibility.delete(video.id);
+        this.snack.open('Couldn’t change who can watch. Try again.', 'Dismiss', { duration: 5000 });
+      },
+    });
+  }
+
+  openVisibility(video: Video, prices = false): void {
+    if (!this.canEdit) return;
+    this.dialog.open(VisibilityDialog, {
+      panelClass: 'full-panel', backdropClass: 'full-panel-backdrop', autoFocus: false,
+      width: '100vw', maxWidth: '100vw', height: '100vh', maxHeight: '100vh', data: { video, prices },
+    }).afterClosed().pipe(first()).subscribe(result => {
+      // The dialog took the controller buttons and focus; take them back.
+      if (this.destroyed) return;
+      this.bindOwnerButtons();
+      if (result === 'delete') this.deleteVideo(video);
+      else this.focusCard(video);
+    });
+  }
+
+  private focusCard(video: Video): void {
+    const card = this.cardOf(video);
+    if (card) this.gamepadNavigation.requestFocus(card);
+  }
+
+  // Hold Y on a card that visibly has focus: delete, which asks first.
+  private deleteFocusedVideo(): void {
+    const video = this.focusedVideo;
+    const active = document.activeElement as HTMLElement | null;
+    if (!this.canEdit || !video || this.dialog.openDialogs.length || active?.dataset['videoId'] !== String(video.id)) return;
+    this.deleteVideo(video);
+  }
+
+  private cardOf(video: Video): HTMLElement | null {
+    return document.querySelector<HTMLElement>(`.card[data-video-id="${video.id}"]`);
+  }
+
+  private get canEdit(): boolean {
+    return this.isOwnProfile && !!this.deviceAuth.getAccessToken();
   }
 
   // What A does on the focused card, for the viewer key line.
@@ -252,9 +329,9 @@ export class ProfileComponent implements OnInit, OnDestroy {
     });
   }
 
-  private playFocusedVideo(): void {
-    const el = document.activeElement as HTMLElement | null;
-    const video = el?.classList.contains('card') ? el.querySelector<HTMLVideoElement>('video.video-player') : null;
+  playFocusedVideo(): void {
+    if (this.dialog.openDialogs.length) return;
+    const video = this.focusedVideo && this.cardOf(this.focusedVideo)?.querySelector<HTMLVideoElement>('video.video-player');
     if (!video) return;
     if (video.paused) { void video.play(); } else { video.pause(); }
   }
@@ -307,7 +384,10 @@ export class ProfileComponent implements OnInit, OnDestroy {
     });
 
     dialogRef.afterClosed().pipe(first()).subscribe((confirmed) => {
-      if (!confirmed) return;
+      if (!confirmed) {
+        if (!this.destroyed) this.focusCard(video);
+        return;
+      }
       this.videoService.deleteVideo(video.id).pipe(first()).subscribe(() => {
         this.videos = this.videos.filter((v) => v.id !== video.id);
       });
@@ -330,8 +410,14 @@ export class ProfileComponent implements OnInit, OnDestroy {
   // on an element inside it out of scope for bindings outside that *ngIf
   // (an Angular NG9 template error, not a runtime one - this fixes it by
   // not needing a compile-time reference across that boundary at all).
-  onTileClick(event: MouseEvent): void {
+  onTileClick(event: MouseEvent, item: Video): void {
     if (event.target !== event.currentTarget) return;
+    if (this.canEdit) {
+      // Your own video: A (or a click) is "More" - who can watch. Y plays.
+      this.focusedVideo = item;
+      this.openVisibility(item);
+      return;
+    }
     const tile = event.currentTarget as HTMLElement;
     const video = tile.querySelector<HTMLVideoElement>('video.video-player');
     if (!video) return; // YouTube tiles have no native <video> to toggle

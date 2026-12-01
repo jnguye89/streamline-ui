@@ -3,6 +3,7 @@ import { HttpClient } from "@angular/common/http";
 import { firstValueFrom, Observable } from "rxjs";
 import { environment } from "../../environments/environment";
 import { Video } from "../models/video.model";
+import { VideoVisibilityState } from "../models/video-visibility.model";
 import { StreamStatus } from "../models/sttream-status.model";
 
 @Injectable({
@@ -37,6 +38,11 @@ export class VideoService {
 
   getStreamStatus(): Observable<StreamStatus> {
     return this.http.get<StreamStatus>(`${this.apiUrl}/video/status`);
+  }
+
+  /** Who can watch, and the rent/buy prices. Owner only. */
+  setVisibility(id: number, change: VideoVisibilityState): Observable<VideoVisibilityState & { id: number }> {
+    return this.http.patch<VideoVisibilityState & { id: number }>(`${this.apiUrl}/video/${id}/visibility`, change);
   }
 
   deleteVideo(id: number): Observable<void> {

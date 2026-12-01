@@ -120,23 +120,34 @@
 <!-- TV camera chrome (handoff R2_camera_setup / 13_camera_setup) -->
 <div class="cam-scrim"></div>
 
-<span class="cam-chip cam-chip--left">
-  <span class="cam-ic" [style.--ic]="icon('go_live')"></span>Go live
-</span>
+<div class="cam-chips">
+  <ng-container *ngIf="onAir; else notOnAir">
+    <span class="cam-chip cam-chip--live" role="status">LIVE</span>
+    <span class="cam-chip cam-chip--who">
+      <span class="cam-ic" [style.--ic]="icon(onAirWho.icon)"></span>{{ onAirWho.label }}
+    </span>
+  </ng-container>
+  <ng-template #notOnAir>
+    <span class="cam-chip"><span class="cam-ic" [style.--ic]="icon('go_live')"></span>Go live</span>
+  </ng-template>
+</div>
 <span class="cam-chip cam-chip--right" *ngIf="alsoLiveOn as names">
   <span class="cam-ic" [style.--ic]="icon('simulcast')"></span>Also live on {{ names }}
 </span>
 
 <div class="cam-dock">
   <ng-container *ngIf="isAuthenticated; else loginControl">
-    <!-- Before the start: when, and who can watch. Only Now and Free exist
-         in the API today, so the other choices are shown but cannot be picked. -->
+    <!-- Before the start: who can watch. Saved with the live and given to its
+         recording; the live itself is open to everyone for now, and says so. -->
     <div class="cam-box" *ngIf="!isLive">
       <div class="cam-note cam-note--warn">
         <span class="cam-ic" [style.--ic]="icon('warning')"></span>
-        <span><b>Public by default.</b> Everyone can watch this live.</span>
+        <span *ngIf="whoCanWatch.visibility === 'free'; else labelled"><b>Public by default.</b> Everyone can watch this live.</span>
+        <ng-template #labelled>
+          <span><b>Everyone can watch this live for now.</b> Its recording is saved as {{ whoLabel }}.</span>
+        </ng-template>
       </div>
-      <div class="cam-row">
+      <div class="cam-row" *ngIf="showWhen">
         <span class="cam-row__label">When</span>
         <div class="cam-row__opts">
           <button gamepadFocusable type="button" class="cam-opt cam-opt--on" aria-pressed="true">Now</button>
@@ -149,12 +160,32 @@
       <div class="cam-row">
         <span class="cam-row__label">Who can watch</span>
         <div class="cam-row__opts">
-          <button gamepadFocusable type="button" class="cam-opt cam-opt--on" aria-pressed="true">Free</button>
-          <button type="button" class="cam-opt" disabled title="Coming soon">Free with ads</button>
-          <button type="button" class="cam-opt" disabled title="Coming soon">Subscribers</button>
-          <button type="button" class="cam-opt" disabled title="Coming soon">Ticket</button>
+          <button *ngFor="let o of whoOptions" gamepadFocusable type="button" class="cam-opt who-opt"
+            [class.cam-opt--on]="whoCanWatch.visibility === o.value"
+            [attr.aria-pressed]="whoCanWatch.visibility === o.value"
+            [disabled]="isStarting" (click)="selectWho(o.value)">{{ o.label }}</button>
         </div>
       </div>
+      <ng-container *ngIf="whoCanWatch.visibility === 'rent_buy'">
+        <div class="cam-row">
+          <span class="cam-row__label">Rent</span>
+          <div class="cam-row__opts">
+            <button *ngFor="let cents of rentPrices" gamepadFocusable type="button" class="cam-opt"
+              [class.cam-opt--on]="whoCanWatch.rentPriceCents === cents"
+              [attr.aria-pressed]="whoCanWatch.rentPriceCents === cents" [attr.aria-label]="'Rent for ' + price(cents)"
+              [disabled]="isStarting" (click)="selectPrice('rentPriceCents', cents)">{{ price(cents) }}</button>
+          </div>
+        </div>
+        <div class="cam-row">
+          <span class="cam-row__label">Buy</span>
+          <div class="cam-row__opts">
+            <button *ngFor="let cents of buyPrices" gamepadFocusable type="button" class="cam-opt"
+              [class.cam-opt--on]="whoCanWatch.buyPriceCents === cents"
+              [attr.aria-pressed]="whoCanWatch.buyPriceCents === cents" [attr.aria-label]="'Buy for ' + price(cents)"
+              [disabled]="isStarting" (click)="selectPrice('buyPriceCents', cents)">{{ price(cents) }}</button>
+          </div>
+        </div>
+      </ng-container>
     </div>
 
     <!-- The live bar -->
@@ -257,7 +288,7 @@
         <span class="cam-ic" [style.--ic]="icon('mic')"></span>
         <span class="cam-action__text">
           <span class="cam-action__title">Podcast</span>
-          <span class="cam-action__sub">Record · private by default</span>
+          <span class="cam-action__sub">Record · public by default</span>
         </span>
       </button>
       <button gamepadFocusable type="button" class="cam-action" [disabled]="isLive || isStarting" (click)="goTo('/call')">
