@@ -107,7 +107,7 @@ export class AppComponent implements OnInit {
     this.router.events
       .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
       .subscribe((e) => {
-        if (!e.urlAfterRedirects.startsWith('/profile')) this.showLogout = false;
+        if (!this.onOwnProfile(e.urlAfterRedirects)) this.showLogout = false;
       });
 
     // Once per sign-in (and once for accounts from before this existed), ask for a date of
@@ -132,16 +132,22 @@ export class AppComponent implements OnInit {
             this.router.navigate(['/login'], { queryParams: { returnUrl: this.router.url } });
             return;
           }
-          // Signed in: go to your profile and show Log out beside the icon.
-          // Pressing the icon again hides it.
-          this.showLogout = !this.showLogout;
-          if (!this.router.url.startsWith('/profile')) {
-            this.showLogout = true;
+          // Signed in: the first press goes to your profile. Pressing it again
+          // while you're on your profile shows Log out beside it; once more hides it.
+          if (this.onOwnProfile(this.router.url)) {
+            this.showLogout = !this.showLogout;
+          } else {
+            this.showLogout = false;
             this.navigate();
           }
         })
       )
       .subscribe();
+  }
+
+  /** Your own profile is /profile; /profile/:id is someone else's. */
+  private onOwnProfile(url: string): boolean {
+    return url.split(/[?#]/)[0].replace(/\/+$/, '') === '/profile';
   }
 
   // No confirm step: pressing the icon, then Log out, is already two steps.

@@ -167,6 +167,20 @@ app-stream {
   }
 }
 
+/* Full-screen dialogs that draw their own layout (who can watch on the profile). */
+.full-panel {
+  .mat-mdc-dialog-container,
+  .mdc-dialog__container,
+  .mdc-dialog__surface {
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    overflow: hidden !important;
+  }
+}
+
+.full-panel-backdrop { background: rgba(0, 0, 0, 0.86); }
+
 /* Bot or Not phone controller (/play/CODE) is a portrait phone screen: don't block it with the
    app-wide "rotate your device" overlay (app.component). */
 body:has(app-play-bot-or-not-phone) #rotate-overlay,

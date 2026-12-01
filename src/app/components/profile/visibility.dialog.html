@@ -1,0 +1,70 @@
+<div class="who" (click)="back()">
+  <div class="who-stage">
+    <header class="who-head">
+      <h2>{{ view === 'list' ? 'Who can watch' : 'Rent or buy: your price' }}</h2>
+      <p>
+        <ng-container *ngIf="length">{{ length }} · </ng-container>
+        <ng-container *ngIf="date">{{ date }} · </ng-container>
+        {{ (video.viewCount ?? 0) | compactCount }} {{ video.viewCount === 1 ? 'view' : 'views' }}
+      </p>
+    </header>
+
+    <!-- The video. In the cross it is also the Private choice. -->
+    <button type="button" class="who-video" gamepadFocusable [class.who-video--prices]="view === 'prices'"
+      data-visibility="private"
+      [attr.aria-label]="view === 'list' ? 'Private, only you' : 'Play'"
+      [attr.aria-pressed]="view === 'list' ? video.visibility === 'private' : null"
+      (click)="$event.stopPropagation(); view === 'list' ? choose('private') : play()">
+      <video #preview [src]="(video.processedPath || video.videoPath) + '#t=0.1'" [poster]="video.thumbnailUrl ?? ''"
+        preload="metadata" loop playsinline (loadedmetadata)="onMetadata(preview.duration)"></video>
+      <span class="who-private" *ngIf="view === 'list'">
+        <span class="who-ic" style="--ic: url(/assets/icons/tv/lock.svg)"></span><b>Private</b>only you
+        <span class="who-now" *ngIf="video.visibility === 'private'">NOW</span>
+      </span>
+    </button>
+
+    <ng-container *ngIf="view === 'list'">
+      <button *ngFor="let o of around" gamepadFocusable type="button" class="who-card" [ngClass]="'who-card--' + o.place"
+        [attr.data-visibility]="o.value" [attr.aria-pressed]="video.visibility === o.value"
+        (click)="$event.stopPropagation(); choose(o.value)">
+        <span class="who-disc"><span class="who-ic" [style.--ic]="'url(/assets/icons/tv/' + o.icon + '.svg)'"></span></span>
+        <span class="who-text">
+          <span class="who-name">{{ o.label }}<span class="who-now" *ngIf="video.visibility === o.value">NOW</span></span>
+          <span class="who-sub">{{ sub(o.value, o.sub) }}</span>
+        </span>
+        <span class="who-cap who-cap--corner">{{ keyFor(o.value) }}</span>
+      </button>
+    </ng-container>
+
+    <div class="who-prices" *ngIf="view === 'prices'" (click)="$event.stopPropagation()">
+      <div class="who-row">
+        <span>Rent</span>
+        <button *ngFor="let cents of rentPrices" gamepadFocusable type="button" class="who-price"
+          [attr.aria-label]="'Rent for ' + price(cents)" [attr.aria-pressed]="video.rentPriceCents === cents"
+          (click)="pickPrice('rentPriceCents', cents)">{{ price(cents) }}</button>
+      </div>
+      <div class="who-row">
+        <span>Buy</span>
+        <button *ngFor="let cents of buyPrices" gamepadFocusable type="button" class="who-price"
+          [attr.aria-label]="'Buy for ' + price(cents)" [attr.aria-pressed]="video.buyPriceCents === cents"
+          (click)="pickPrice('buyPriceCents', cents)">{{ price(cents) }}</button>
+      </div>
+      <p>A on a price picks it. On the picked price it turns that one off.</p>
+    </div>
+
+    <p class="who-error" *ngIf="error" role="alert">{{ error }}</p>
+
+    <div class="who-keys" (click)="$event.stopPropagation()">
+      <span class="who-key"><span class="who-cap who-cap--round">◀</span><span class="who-cap who-cap--round">▲</span><span
+          class="who-cap who-cap--round">▼</span><span class="who-cap who-cap--round">▶</span>Move</span>
+      <span class="who-key"><span class="who-cap who-cap--round">A</span>Choose</span>
+      <ng-container *ngIf="view === 'list'">
+        <!-- No channel feature yet -->
+        <span class="who-key who-key--off" aria-disabled="true"><span class="who-cap who-cap--round">X</span>Put on my channel</span>
+        <button type="button" class="who-key" (click)="play()"><span class="who-cap who-cap--round">Y</span>Play</button>
+        <button type="button" class="who-key" (click)="delete()"><span class="who-cap">Hold Y</span>Delete</button>
+      </ng-container>
+      <button type="button" class="who-key" (click)="back()"><span class="who-cap who-cap--round">B</span>{{ view === 'list' ? 'Close' : 'Back' }}</button>
+    </div>
+  </div>
+</div>

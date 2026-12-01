@@ -890,4 +890,81 @@ describe('GamepadNavigationService', () => {
       expect(up).toHaveBeenCalledTimes(2);
     });
   });
+
+  describe('holding a button', () => {
+    let tap: jasmine.Spy;
+    let hold: jasmine.Spy;
+    const Y = 3;
+    const poll = (pressed: number[]) => {
+      (navigator.getGamepads as jasmine.Spy).and.returnValue([makePad(pressed)]);
+      (service as unknown as { pollGamepad(): void }).pollGamepad();
+    };
+    const key = (type: 'keydown' | 'keyup', repeat = false) => {
+      const e = new KeyboardEvent(type, { key: 'y', repeat });
+      const s = service as unknown as Record<string, (e: KeyboardEvent) => void>;
+      s[type === 'keydown' ? 'onKeyDown' : 'onKeyUp'](e);
+    };
+
+    beforeEach(() => {
+      tap = jasmine.createSpy('tap');
+      hold = jasmine.createSpy('hold');
+      spyOn(navigator, 'getGamepads');
+      spyOn(document, 'hasFocus').and.returnValue(true);
+      service.setAuxButtonActions({ y: tap }, { y: hold });
+      poll([]);
+    });
+
+    it('is a press when let go early, on release', fakeAsync(() => {
+      poll([Y]);
+      tick(300);
+      expect(tap).not.toHaveBeenCalled();
+      poll([]);
+      expect(tap).toHaveBeenCalledTimes(1);
+      tick(2000);
+      expect(hold).not.toHaveBeenCalled();
+    }));
+
+    it('is a hold after a while, once, and never also a press', fakeAsync(() => {
+      poll([Y]);
+      tick(700);
+      expect(hold).toHaveBeenCalledTimes(1);
+      tick(3000);
+      poll([]);
+      expect(hold).toHaveBeenCalledTimes(1);
+      expect(tap).not.toHaveBeenCalled();
+    }));
+
+    it('works from the keyboard, ignoring key repeat', fakeAsync(() => {
+      key('keydown');
+      tick(500);
+      key('keydown', true);
+      tick(200);
+      expect(hold).toHaveBeenCalledTimes(1);
+      key('keyup');
+      expect(tap).not.toHaveBeenCalled();
+      key('keydown');
+      key('keyup');
+      expect(tap).toHaveBeenCalledTimes(1);
+    }));
+
+    it('does not carry over to another page or dialog', fakeAsync(() => {
+      poll([Y]);
+      tick(300);
+      const other = jasmine.createSpy('other');
+      service.setAuxButtonActions({ y: other });
+      tick(2000);
+      poll([]);
+      expect(hold).not.toHaveBeenCalled();
+      expect(tap).not.toHaveBeenCalled();
+      expect(other).not.toHaveBeenCalled();
+    }));
+
+    it('leaves buttons without a hold acting on press', () => {
+      service.setAuxButtonActions({ y: tap });
+      poll([Y]);
+      expect(tap).toHaveBeenCalledTimes(1);
+      poll([]);
+      expect(tap).toHaveBeenCalledTimes(1);
+    });
+  });
 });

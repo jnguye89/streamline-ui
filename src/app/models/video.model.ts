@@ -1,3 +1,5 @@
+import { VideoVisibility } from './video-visibility.model';
+
 export interface Video {
     user: string | null;
     videoPath: string;
@@ -10,6 +12,9 @@ export interface Video {
     source?: string;
     title?: string;
     thumbnailUrl?: string;
-    // Who can watch. Not sent by the API yet; the profile shows a chip when it is.
-    visibility?: 'private' | 'free' | 'free_ads' | 'subscribers' | 'rent_buy';
+    // Who can watch, and what renting or buying costs (US cents; null = not offered).
+    visibility?: VideoVisibility;
+    createdAt?: string;
+    rentPriceCents?: number | null;
+    buyPriceCents?: number | null;
 }

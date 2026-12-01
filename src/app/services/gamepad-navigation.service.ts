@@ -39,6 +39,8 @@ const AUX_BUTTON_INDEXES: Record<AuxButton, number> = {
   rt: BUTTON_RT,
 };
 
+const AUX_KEYS: Record<string, AuxButton> = { q: 'lb', e: 'rb', y: 'y', x: 'x' };
+
 // Real D-pad button index for each Direction - used to detect each
 // direction's own press/release independently (see
 // prevDpadOverrideActive), the same way AUX_BUTTON_INDEXES lets the aux
@@ -59,6 +61,7 @@ const FALLBACK_DPAD_HAT_AXIS = 9;
 const REPEAT_DELAY_MS = 420;
 const REPEAT_RATE_MS = 150;
 const SCROLL_STEP_PX = 240;
+const AUX_HOLD_MS = 700;
 const HARD_REFRESH_HOLD_MS = 1500;
 // Guards against a stuck/pinned L3+R3 (e.g. a controller resting on its
 // sticks) causing a reload loop: the in-memory "already triggered" flag
@@ -151,6 +154,9 @@ export class GamepadNavigationService implements OnDestroy {
   // pollGamepad(). Only meaningful alongside dpadActionsIncludeStick.
   private dpadStickOnly = false;
   private auxActions: Partial<Record<AuxButton, () => void>> = {};
+  // Buttons that do something else when held - see setAuxButtonActions().
+  private auxHoldActions: Partial<Record<AuxButton, () => void>> = {};
+  private auxHold: { key: AuxButton; timer: ReturnType<typeof setTimeout> } | null = null;
   private rightStickScrubAction: ((deltaSeconds: number) => void) | null = null;
   // J/L keyboard equivalent of the right stick's continuous scrub - see
   // startKeyScrub()/stopKeyScrub()/tickKeyScrub(). 0 = not scrubbing;
@@ -190,6 +196,8 @@ export class GamepadNavigationService implements OnDestroy {
     // while J/L is held (e.g. alt-tab), no keyup ever arrives here to stop
     // it - without this, a scrub could run forever in the background.
     window.addEventListener('blur', this.stopKeyScrub);
+    // Letting go can't be seen from another window: a hold mustn't fire there.
+    window.addEventListener('blur', this.cancelAuxHold);
 
     if (this.hasConnectedGamepad()) {
       this.zone.runOutsideAngular(() => this.loop());
@@ -203,7 +211,9 @@ export class GamepadNavigationService implements OnDestroy {
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.stopKeyScrub);
+    window.removeEventListener('blur', this.cancelAuxHold);
     this.stopKeyScrub();
+    this.cancelAuxHold();
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
   }
 
@@ -243,6 +253,7 @@ export class GamepadNavigationService implements OnDestroy {
   suspend(): void {
     this.suspended = true;
     this.stopKeyScrub();
+    this.cancelAuxHold();
     this.clearFocus();
   }
 
@@ -268,14 +279,51 @@ export class GamepadNavigationService implements OnDestroy {
    * that doesn't. Switching pages/sections is handled by the top nav row,
    * not these buttons, so there's no shared fallback behavior to suppress
    * here - unbound buttons simply do nothing.
+   *
+   * `holdActions` fire once a button has been held for AUX_HOLD_MS. A button
+   * with one acts on release instead of on press, so a hold never also
+   * triggers its press action.
    */
-  setAuxButtonActions(actions: Partial<Record<AuxButton, () => void>>): void {
+  setAuxButtonActions(
+    actions: Partial<Record<AuxButton, () => void>>,
+    holdActions: Partial<Record<AuxButton, () => void>> = {},
+  ): void {
+    this.cancelAuxHold();
     this.auxActions = { ...actions };
+    this.auxHoldActions = { ...holdActions };
   }
 
   clearAuxButtonActions(): void {
-    this.auxActions = {};
+    this.setAuxButtonActions({});
   }
+
+  private pressAux(key: AuxButton): void {
+    const hold = this.auxHoldActions[key];
+    if (!hold) {
+      this.zone.run(() => this.auxActions[key]?.());
+      return;
+    }
+    this.cancelAuxHold();
+    this.auxHold = {
+      key,
+      timer: setTimeout(() => {
+        this.auxHold = null;
+        this.zone.run(() => hold());
+      }, AUX_HOLD_MS),
+    };
+  }
+
+  /** Let go before the hold fired: that was an ordinary press. */
+  private releaseAux(key: AuxButton): void {
+    if (this.auxHold?.key !== key) return;
+    this.cancelAuxHold();
+    this.zone.run(() => this.auxActions[key]?.());
+  }
+
+  private cancelAuxHold = (): void => {
+    if (this.auxHold) clearTimeout(this.auxHold.timer);
+    this.auxHold = null;
+  };
 
   /**
    * Right stick left/right ("Scrub timeline back/forward - push distance =
@@ -404,8 +452,12 @@ export class GamepadNavigationService implements OnDestroy {
     // equivalent of their own outside the on-screen-keyboard dialogs' own
     // Space/Backspace shortcut - see setAuxButtonActions() callers. J/L
     // are the right stick's keyboard equivalent instead - see below.)
-    const auxKeyMap: Record<string, AuxButton> = { q: 'lb', e: 'rb', y: 'y', x: 'x' };
-    const auxKey = auxKeyMap[e.key.toLowerCase()];
+    const auxKey = AUX_KEYS[e.key.toLowerCase()];
+    if (auxKey && this.auxHoldActions[auxKey]) {
+      e.preventDefault();
+      if (!e.repeat) this.pressAux(auxKey);
+      return;
+    }
     if (auxKey && this.auxActions[auxKey]) {
       e.preventDefault();
       this.zone.run(() => this.auxActions[auxKey]!());
@@ -474,6 +526,7 @@ export class GamepadNavigationService implements OnDestroy {
    */
   private onKeyUp = (e: KeyboardEvent): void => {
     const key = e.key.toLowerCase();
+    if (AUX_KEYS[key]) this.releaseAux(AUX_KEYS[key]);
     if ((key === 'j' && this.keyScrubDirection === -1) || (key === 'l' && this.keyScrubDirection === 1)) {
       this.stopKeyScrub();
     }
@@ -594,10 +647,8 @@ export class GamepadNavigationService implements OnDestroy {
 
     for (const key of Object.keys(AUX_BUTTON_INDEXES) as AuxButton[]) {
       const index = AUX_BUTTON_INDEXES[key];
-      const action = this.auxActions[key];
-      if (action && buttons[index] && !this.prevButtons[index]) {
-        this.zone.run(() => action());
-      }
+      if (buttons[index] && !this.prevButtons[index]) this.pressAux(key);
+      else if (!buttons[index] && this.prevButtons[index]) this.releaseAux(key);
     }
 
     // A page's setDpadActions() override always applies to the D-pad
@@ -642,6 +693,8 @@ export class GamepadNavigationService implements OnDestroy {
   }
 
   private resetInputState(): void {
+    // The pad was in use and just went away (not: there never was one).
+    if (this.inputWindowActive) this.cancelAuxHold();
     this.inputWindowActive = false;
     this.prevButtons = [];
     this.heldDirection = null;
