@@ -1,0 +1,126 @@
+<!-- Your channel (handoff mockup: channel). Settings left, lineup right. -->
+<div class="ch">
+  <section class="ch-left">
+    <h2 class="ch-title">Your channel
+      <span class="ch-pill" [class.ch-pill--on]="channel.enabled">{{ channel.enabled ? 'ON now' : 'Off' }}</span>
+    </h2>
+    <p class="ch-sub">Your videos, one after another.</p>
+
+    <div class="ch-meter">
+      <p class="ch-meter__label">
+        <b>{{ formatLength(total) }}</b>
+        <ng-container *ngIf="!canLoop"> of {{ formatLength(min) }} needed for Loop</ng-container>
+        <ng-container *ngIf="canLoop"> · long enough to loop</ng-container>
+      </p>
+      <div class="ch-bar" aria-hidden="true">
+        <span class="ch-bar__fill" [class.ch-bar__fill--done]="canLoop" [style.width.%]="fill"></span>
+        <span class="ch-bar__mark" [style.left.%]="mark"></span>
+      </div>
+      <p class="ch-meter__hint" *ngIf="!canLoop">{{ formatLength(min - total) }} more and Loop opens up.</p>
+      <p class="ch-meter__hint" *ngIf="canLoop">Loop is open: it can start over after the last video.</p>
+    </div>
+
+    <button gamepadFocusable type="button" class="ch-row" data-setting="enabled"
+      [attr.aria-pressed]="channel.enabled" (focus)="focused = null" (click)="toggle('enabled')">
+      <span class="ch-row__text">
+        <span class="ch-row__name">Channel</span>
+        <span class="ch-row__sub">{{ channelSub }}</span>
+      </span>
+      <span class="ch-switch" [class.ch-switch--on]="channel.enabled" aria-hidden="true"><span class="ch-switch__knob"></span></span>
+    </button>
+
+    <button gamepadFocusable type="button" class="ch-row" data-setting="loop"
+      [attr.aria-pressed]="looping" [class.ch-row--locked]="!canLoop" (focus)="focused = null" (click)="toggle('loop')">
+      <span class="ch-ic ch-ic--lead" style="--ic: url(/assets/icons/tv/loop.svg)"></span>
+      <span class="ch-row__text">
+        <span class="ch-row__name">Loop</span>
+        <span class="ch-row__sub" *ngIf="!canLoop">Opens at {{ formatLength(min) }} of video. You have {{ formatLength(total) }}</span>
+        <span class="ch-row__sub" *ngIf="canLoop">{{ looping ? 'Starts over after the last video' : 'Moves on after the last video' }}</span>
+      </span>
+      <span *ngIf="!canLoop" class="ch-chip"><span class="ch-ic" style="--ic: url(/assets/icons/tv/lock.svg)"></span>Locked</span>
+      <span *ngIf="canLoop" class="ch-switch" [class.ch-switch--on]="looping" aria-hidden="true"><span class="ch-switch__knob"></span></span>
+    </button>
+
+    <button gamepadFocusable type="button" class="ch-row" data-setting="adBreaks"
+      [attr.aria-pressed]="channel.adBreaks" (focus)="focused = null" (click)="toggle('adBreaks')">
+      <span class="ch-ic ch-ic--lead" style="--ic: url(/assets/icons/tv/ads.svg)"></span>
+      <span class="ch-row__text">
+        <span class="ch-row__name">Ad breaks</span>
+        <span class="ch-row__sub">{{ channel.adBreaks ? 'Free channel with ads. You earn' : 'Off: no ads between videos' }}</span>
+      </span>
+      <span class="ch-switch" [class.ch-switch--on]="channel.adBreaks" aria-hidden="true"><span class="ch-switch__knob"></span></span>
+    </button>
+
+    <button gamepadFocusable type="button" class="ch-row" data-setting="autoAddFree"
+      [attr.aria-pressed]="channel.autoAddFree" (focus)="focused = null" (click)="toggle('autoAddFree')">
+      <span class="ch-ic ch-ic--lead" style="--ic: url(/assets/icons/tv/plus.svg)"></span>
+      <span class="ch-row__text">
+        <span class="ch-row__name">Add my new free videos by itself</span>
+        <span class="ch-row__sub">{{ channel.autoAddFree ? 'On: new free videos go on the end' : 'Off: you put them on' }}</span>
+      </span>
+      <span class="ch-switch" [class.ch-switch--on]="channel.autoAddFree" aria-hidden="true"><span class="ch-switch__knob"></span></span>
+    </button>
+
+    <button gamepadFocusable type="button" class="ch-row" data-setting="subscribersOnly"
+      [attr.aria-pressed]="channel.subscribersOnly" (focus)="focused = null" (click)="toggle('subscribersOnly')">
+      <span class="ch-ic ch-ic--lead" style="--ic: url(/assets/icons/tv/star.svg)"></span>
+      <span class="ch-row__text">
+        <span class="ch-row__name">Subscribers only</span>
+        <span class="ch-row__sub">{{ channel.subscribersOnly ? 'On: only your subscribers can watch' : 'Off: everyone can watch the channel' }}</span>
+      </span>
+      <span class="ch-switch" [class.ch-switch--on]="channel.subscribersOnly" aria-hidden="true"><span class="ch-switch__knob"></span></span>
+    </button>
+
+    <p class="ch-error" *ngIf="error" role="alert">{{ error }}</p>
+  </section>
+
+  <section class="ch-right">
+    <h3 class="ch-head">Lineup</h3>
+    <p class="ch-help">Below the line: <span class="ch-cap">A</span> puts a video on. Above it: <span class="ch-cap">A</span> moves it, <span class="ch-cap">X</span> takes it off.</p>
+
+    <div class="ch-list">
+      <p class="ch-empty" *ngIf="!lineup.length">Nothing on it yet. Pick videos below the line.</p>
+
+      <button *ngFor="let video of lineup; let i = index; trackBy: trackId" gamepadFocusable type="button"
+        class="ch-video" [class.ch-video--moving]="moving?.video === video" [attr.data-video]="video.id"
+        (focus)="focused = video" (click)="pick(video)">
+        <span class="ch-video__n">{{ i + 1 }}</span>
+        <ng-container *ngTemplateOutlet="thumb; context: { $implicit: video }"></ng-container>
+        <span class="ch-video__title">{{ lengthText(video) }}</span>
+        <span *ngIf="moving?.video === video" class="ch-chip ch-chip--move">Moving · ↑ ↓</span>
+      </button>
+
+      <div class="ch-line">
+        <span>Not on your channel</span>
+        <span class="ch-line__count">{{ notOn.length }} {{ notOn.length === 1 ? 'video' : 'videos' }}</span>
+      </div>
+
+      <button *ngFor="let video of notOn; trackBy: trackId" gamepadFocusable type="button"
+        class="ch-video ch-video--off" [class.ch-video--blocked]="blockedChip(video) === 'Unavailable'"
+        [attr.data-video]="video.id" (focus)="focused = video" (click)="add(video)">
+        <ng-container *ngTemplateOutlet="thumb; context: { $implicit: video }"></ng-container>
+        <span class="ch-video__title">
+          {{ lengthText(video) }}
+          <span class="ch-video__vis">{{ label(video) }}</span>
+        </span>
+        <span *ngIf="blockedChip(video) as chip" class="ch-chip">
+          <span class="ch-ic" style="--ic: url(/assets/icons/tv/lock.svg)"></span>{{ chip }}
+        </span>
+      </button>
+    </div>
+  </section>
+</div>
+
+<div class="ch-keys">
+  <span class="ch-key"><span class="ch-cap">A</span>{{ moving ? 'Put it here' : 'Select' }}</span>
+  <span class="ch-key"><span class="ch-cap">X</span>Take off</span>
+  <button type="button" class="ch-key ch-key--btn" (click)="close()"><span class="ch-cap">B</span>{{ moving ? 'Put it back' : 'Close' }}</button>
+</div>
+
+<ng-template #thumb let-video>
+  <span class="ch-thumb">
+    <img *ngIf="video.thumbnailUrl" [src]="video.thumbnailUrl" alt="" />
+    <video *ngIf="!video.thumbnailUrl && video.source !== 'YOUTUBE'" muted playsinline preload="metadata"
+      [src]="(video.processedPath ?? video.videoPath) + '#t=0.1'" (loadedmetadata)="measure(video, $event)"></video>
+  </span>
+</ng-template>

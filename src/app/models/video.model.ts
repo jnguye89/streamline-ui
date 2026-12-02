@@ -17,4 +17,6 @@ export interface Video {
     createdAt?: string;
     rentPriceCents?: number | null;
     buyPriceCents?: number | null;
+    // Seconds, when the API knows the length (null until it's been read).
+    durationSeconds?: number | null;
 }

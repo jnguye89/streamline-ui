@@ -7,7 +7,7 @@
   </video> -->
   <!-- VOD player -->
   <video #player id="watch-player" [class.is-hidden]="currentItem?.type === 'live' || isYouTube(currentItem)"
-    (loadedmetadata)="onVideoLoaded(player)" (ended)="next()" (play)="onVideoPlay()" (pause)="onVideoPause()"
+    (loadedmetadata)="onVideoLoaded(player)" (ended)="onEnded()" (play)="onVideoPlay()" (pause)="onVideoPause()"
     [attr.poster]="currentItem?.type === 'vod' ? ($any(currentItem).thumbnail || null) : null"
     playsinline controls>
   </video>
@@ -76,6 +76,12 @@
           Processed
         </mat-chip>
       </mat-chip-set>
+      <!-- A creator's channel: whose, and where in it we are. -->
+      <div *ngIf="currentChannel as channel" class="channel-chip">
+        <span class="channel-chip__ic" aria-hidden="true"></span>
+        <span class="channel-chip__name">{{ channelNames[channel.user] || 'Channel' }}</span>
+        <span class="channel-chip__pos">{{ channelPos + 1 }} of {{ channel.videos.length }}{{ channel.loop ? ' · loops' : '' }}</span>
+      </div>
       <!-- <div class="title">{{ currentItem?.title }}</div> -->
     </div>
 
@@ -108,8 +114,8 @@
 
     <!-- Bottom action row: view count, profile/down, like count -->
     <div class="bottom-actions" data-gamepad-row="bottom">
-      <div *ngIf="currentItem?.type === 'vod' && !isYouTube(currentItem)" class="action view" [attr.aria-label]="($any(currentItem).viewCount ?? 0) + ' views'">
-        <span class="count">{{ $any(currentItem).viewCount | compactCount }}</span>
+      <div *ngIf="playingVod && !isYouTube(playingVod)" class="action view" [attr.aria-label]="(playingVod.viewCount ?? 0) + ' views'">
+        <span class="count">{{ playingVod.viewCount | compactCount }}</span>
         <mat-icon>visibility</mat-icon>
       </div>
 
@@ -117,10 +123,10 @@
         <mat-icon>arrow_downward</mat-icon>
       </button>
 
-      <button *ngIf="currentItem?.type === 'vod' && !isYouTube(currentItem)" gamepadFocusable class="action like" [class.liked]="$any(currentItem).liked"
-        [disabled]="$any(currentItem).liked" (click)="onLike()" [attr.aria-label]="$any(currentItem).liked ? 'Already liked' : 'Like'">
-        <mat-icon>{{ $any(currentItem).liked ? 'favorite' : 'favorite_border' }}</mat-icon>
-        <span class="count">{{ $any(currentItem).likeCount | compactCount }}</span>
+      <button *ngIf="playingVod && !isYouTube(playingVod)" gamepadFocusable class="action like" [class.liked]="playingVod.liked"
+        [disabled]="playingVod.liked" (click)="onLike()" [attr.aria-label]="playingVod.liked ? 'Already liked' : 'Like'">
+        <mat-icon>{{ playingVod.liked ? 'favorite' : 'favorite_border' }}</mat-icon>
+        <span class="count">{{ playingVod.likeCount | compactCount }}</span>
       </button>
 
       <!-- Game buttons: only on the feed's game tiles (chess, or a game's
