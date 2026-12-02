@@ -23,4 +23,18 @@ export type PlayItem =
       likeCount?: number;
       liked?: boolean;
       source?: string;
+    }
+  | {
+      /** A creator's channel: their videos back to back, in their order. */
+      type: 'channel';
+      /** `channel:<id>`, so it can never match a video's id. */
+      id: string;
+      title: string;
+      user: string;
+      /** Start over after the last video instead of moving on. */
+      loop: boolean;
+      videos: VodItem[];
     };
+
+export type VodItem = Extract<PlayItem, { type: 'vod' }>;
+export type ChannelItem = Extract<PlayItem, { type: 'channel' }>;

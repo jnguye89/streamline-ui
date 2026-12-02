@@ -23,6 +23,7 @@ import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import {
   BehaviorSubject,
   Subject,
+  first,
   combineLatest,
   filter,
   map,
@@ -34,7 +35,10 @@ import {
 } from 'rxjs';
 
 import { VideoService } from '../../services/video.service';
-import { PlayItem } from '../../models/play-item.model';
+import { ChannelItem, PlayItem, VodItem } from '../../models/play-item.model';
+import { Channel, mixChannels } from '../../models/channel.model';
+import { ChannelService } from '../../services/channel.service';
+import { UserService } from '../../services/user.service';
 import { Video } from '../../models/video.model';
 import { StreamService } from '../../services/stream.service';
 import { PlayerStateService } from '../../state/player-state.service';
@@ -295,6 +299,13 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
   private isLoadingMoreVods = false;
   private vodExhausted = false;
   private lastViewCountedId: string | number | null = null;
+  // Creators' channels, slotted in among the videos (see mixChannels).
+  private channelItems$ = new BehaviorSubject<ChannelItem[]>([]);
+  // Which of the current channel's videos is playing, and for which channel.
+  channelPos = 0;
+  private channelPosFor: string | null = null;
+  // Channel owners' names, by user id, for the channel chip.
+  channelNames: Record<string, string> = {};
   // There used to be a preload/prefetch subsystem here (a real "hot"
   // <video> element for the very next item, later narrowed to just <link
   // rel="prefetch"> tags for a window of upcoming items after the same bug
@@ -354,7 +365,9 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
     private chessService: ChessService,
     private zone: NgZone,
     private location: Location,
-    private seo: SeoService
+    private seo: SeoService,
+    private channelService: ChannelService,
+    private userService: UserService,
   ) {
     // Restore whatever volume the viewer last set (Watch's D-pad up/down -
     // see adjustVolume()) instead of always starting back at the field
@@ -423,6 +436,7 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
       map(([vods]) => vods)
     );
     this.loadMoreVods();
+    this.loadChannels();
 
     // Cross-device resume: if logged in and not deep-linked to a specific
     // video, jump to whatever they were last watching (any device, any time).
@@ -469,10 +483,10 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
     );
 
     // 3) Merge without reshuffling; only emit when the merged ids actually change
-    const playlist$ = combineLatest([live$, chess$, vod$]).pipe(
+    const playlist$ = combineLatest([live$, chess$, vod$, this.channelItems$]).pipe(
       // map(([lives, vods]) => [...vods]),
-      map(([lives, chessGames, vods]) => {
-        const videos = [...lives, ...vods];
+      map(([lives, chessGames, vods, channels]) => {
+        const videos = [...lives, ...mixChannels(vods, channels)];
 
         // chess$ only ever lists 'waiting'/'active' games, so a game that
         // just ended (checkmate, resignation, timeout...) drops out of it on
@@ -882,7 +896,7 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
   // Auto-hide overlay
   private scheduleHide(): void {
     if (this.hideTimerRef) clearTimeout(this.hideTimerRef);
-    if (this.currentItem?.type !== 'vod' || this.currentVideoDuration < this.MIN_DURATION_S) return;
+    if (!this.playingVod || this.currentVideoDuration < this.MIN_DURATION_S) return;
     this.hideTimerRef = setTimeout(() => { this.overlayHidden = true; }, this.HIDE_DELAY_MS);
   }
 
@@ -980,9 +994,22 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.isYouTube(item)) return;
     if (!el) return;
 
+    // A channel plays one of its videos at a time (see onEnded).
+    if (item.type === 'channel') {
+      if (this.channelPosFor !== item.id) {
+        this.channelPosFor = item.id;
+        this.channelPos = 0;
+        this.loadChannelName(item.user);
+      }
+    } else {
+      this.channelPosFor = null;
+    }
+    const src = item.type === 'channel' ? item.videos[this.channelPos]?.src : (item as any).src;
+    if (!src) return;
+
     try {
       el.autoplay = true;
-      el.src = (item as any).src;
+      el.src = src;
       await el.play();
       // A still-newer switch happened while play() was in flight - don't
       // leave this now-stale item's video sitting there loaded/playing.
@@ -1028,7 +1055,7 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
       // and the chess-demo placeholder have no volume surface to adjust,
       // so up/down are left unclaimed there and keep panning UI focus via
       // GamepadNavigationService.moveFocus, same as before this feature.
-      ...(this.currentItem?.type === 'vod' ? {
+      ...(this.playingVod ? {
         up: () => { this.onUserActivity(); this.adjustVolume(this.VOLUME_STEP); },
         down: () => { this.onUserActivity(); this.adjustVolume(-this.VOLUME_STEP); },
       } : {}),
@@ -1077,7 +1104,7 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
    * above - live/chess have no local play/pause state of their own here.
    */
   private togglePlayPause(): void {
-    if (this.currentItem?.type !== 'vod') return;
+    if (!this.playingVod) return;
     this.onUserActivity();
 
     if (this.isYouTube(this.currentItem)) {
@@ -1108,7 +1135,7 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
    * same as the map's own "no-op on live streams" note for this gesture).
    */
   private seekBy(deltaSeconds: number): void {
-    if (this.currentItem?.type !== 'vod') return;
+    if (!this.playingVod) return;
     this.onUserActivity();
 
     if (this.isYouTube(this.currentItem)) {
@@ -1304,8 +1331,8 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
   // Counts a view the moment a video actually starts playing, once per
   // video - not on every play/pause resume within the same video.
   private registerView(): void {
-    if (this.currentItem?.type !== 'vod') return;
-    const item = this.currentItem;
+    const item = this.playingVod;
+    if (!item) return;
     if (this.lastViewCountedId === item.id) return;
 
     this.lastViewCountedId = item.id;
@@ -1344,7 +1371,8 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private sendProgress(useBeacon = false): void {
-    if (this.currentItem?.type !== 'vod') return;
+    const item = this.playingVod;
+    if (!item) return;
 
     const token = this.deviceAuth.getAccessToken();
     if (!token) return; // anonymous viewing isn't tracked
@@ -1353,12 +1381,12 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!el) return;
 
     const timestamp = Math.floor(el.currentTime);
-    const id = this.currentItem.id;
+    const id = item.id;
 
     // Keep the in-memory playlist item in sync so navigating back to this
     // video later in the session resumes from here, not the stale value
     // fetched on page load.
-    this.currentItem.resumeTimestamp = timestamp;
+    item.resumeTimestamp = timestamp;
 
     if (useBeacon) {
       const url = `${environment.baseUrl}/video/${id}/progress`;
@@ -1495,8 +1523,8 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
     // this is now also reachable straight from the X button (see
     // ngOnInit's setAuxButtonActions), which bypasses the template
     // entirely.
-    if (this.currentItem?.type !== 'vod' || this.isYouTube(this.currentItem)) return;
-    const item = this.currentItem;
+    const item = this.playingVod;
+    if (!item || this.isYouTube(item)) return;
     if (item.liked) return;
 
     this.onUserActivity();
@@ -1505,6 +1533,73 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
     this.videoService.addLike(item.id).subscribe({ error: () => { } });
   }
 
+
+  // ---- Channels ----
+
+  /** The skriin video playing now: the item itself, or the current channel's video. */
+  get playingVod(): VodItem | null {
+    const item = this.currentItem;
+    if (item?.type === 'vod') return item;
+    if (item?.type === 'channel') return item.videos[this.channelPos] ?? null;
+    return null;
+  }
+
+  /** The current channel, for its chip. */
+  get currentChannel(): ChannelItem | null {
+    return this.currentItem?.type === 'channel' ? this.currentItem : null;
+  }
+
+  /**
+   * A video finished. In a channel: its next video, or back to the first when it loops;
+   * after a channel's last video otherwise, and after anything else, on to the next item.
+   */
+  onEnded(): void {
+    const channel = this.currentChannel;
+    if (channel) {
+      const last = this.channelPos >= channel.videos.length - 1;
+      if (!last || channel.loop) {
+        this.stopProgressPing();
+        this.sendProgress();
+        this.channelPos = last ? 0 : this.channelPos + 1;
+        this.clearAutoHide();
+        void this.tryPlayCurrent();
+        return;
+      }
+    }
+    this.next();
+  }
+
+  private loadChannels(): void {
+    this.channelService.getFeed()
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: channels => this.channelItems$.next(
+          channels.map(c => this.mapChannel(c)).filter(c => c.videos.length > 0),
+        ),
+        // No channels is fine: the feed is just videos, as before.
+        error: () => { },
+      });
+  }
+
+  private mapChannel(c: Channel): ChannelItem {
+    return {
+      type: 'channel',
+      id: `channel:${c.id}`,
+      title: 'Channel',
+      user: c.user,
+      loop: c.loop,
+      videos: c.videos.map(v => this.mapVod(v) as VodItem),
+    };
+  }
+
+  private loadChannelName(userId: string): void {
+    if (this.channelNames[userId] !== undefined) return;
+    this.channelNames[userId] = '';
+    this.userService.getAuth0User(userId).pipe(first()).subscribe({
+      next: u => this.channelNames[userId] = u?.username ?? '',
+      error: () => { },
+    });
+  }
 
   // Helpers
 
@@ -1542,6 +1637,7 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
   private isSame(a: PlayItem, b: PlayItem) {
     if (a.type !== b.type) return false;
     if (a.type === 'live') return a.id === b.id// || a.wssUrl === b.wssUrl;
+    if (a.type === 'channel') return a.id === b.id;
     return a.id === b.id || a.src === (b as any).src;
   }
 

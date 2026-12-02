@@ -218,6 +218,14 @@
     bottom: px(10);
     right: px(10);
   }
+
+  // On your channel: next to the views count.
+  &--channel {
+    bottom: px(10);
+    left: 50%;
+    transform: translateX(-50%);
+    background: #4f3ff0;
+  }
 }
 
 .more-btn {

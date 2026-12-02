@@ -30,6 +30,9 @@ import { Video } from "../../models/video.model";
 import { VIDEO_VISIBILITY_OPTIONS, VISIBILITY_KEYS, VideoVisibility, formatPrices, visibilityChange } from "../../models/video-visibility.model";
 import { VisibilityDialog } from "./visibility.dialog";
 import { UserAvatarComponent } from "../user-avatar/user-avatar.component";
+import { ChannelService } from "../../services/channel.service";
+import { MyChannel, channelBlocker } from "../../models/channel.model";
+import { ChannelDialog, ChannelDialogData } from "./channel.dialog";
 
 @Component({
   selector: "app-profile",
@@ -57,6 +60,14 @@ export class ProfileComponent implements OnInit, OnDestroy {
   simulcastCount = 0;
   // Video id -> "m:ss" / "h:mm:ss", filled in as each card's metadata loads.
   durations: Record<number, string> = {};
+  // Video id -> seconds, from the same metadata; sent with channel saves for
+  // videos the API doesn't know the length of.
+  private lengths: Record<number, number> = {};
+
+  // Your channel (owner), or whether theirs is on (viewer).
+  channel: MyChannel | null = null;
+  viewerChannel: { on: boolean; count: number; loop: boolean } | null = null;
+  private savingChannel = false;
 
   private savingVisibility = new Set<number>();
   private destroyed = false;
@@ -92,7 +103,8 @@ export class ProfileComponent implements OnInit, OnDestroy {
     private dialog: MatDialog,
     private userService: UserService,
     private snack: MatSnackBar,
-    private readonly gamepadNavigation: GamepadNavigationService
+    private readonly gamepadNavigation: GamepadNavigationService,
+    private channelService: ChannelService,
   ) { }
 
   ngOnInit(): void {
@@ -102,7 +114,10 @@ export class ProfileComponent implements OnInit, OnDestroy {
     // Y plays the focused video, holding Y deletes it (after asking).
     this.deviceAuth.user$.pipe(first()).subscribe(user => {
       this.currentUserSub = user?.sub ?? null;
-      if (user && this.isOwnProfile) this.loadSimulcastCount();
+      if (user && this.isOwnProfile) {
+        this.loadSimulcastCount();
+        this.loadChannel();
+      }
     });
 
     if (this.isOwnProfile) {
@@ -113,6 +128,10 @@ export class ProfileComponent implements OnInit, OnDestroy {
       if (this.showPreviousButton) {
         this.gamepadNavigation.setBackAction(() => { this.goToWatch(); return true; });
       }
+      this.channelService.getForUser(this.userId!).pipe(first()).subscribe({
+        next: c => this.viewerChannel = { on: true, count: c.videos.length, loop: c.loop },
+        error: () => this.viewerChannel = { on: false, count: 0, loop: false },
+      });
       this.userService.getAuth0User(this.userId!).pipe(first()).subscribe({
         next: u => {
           this.ownerName = u?.username ?? '';
@@ -173,8 +192,100 @@ export class ProfileComponent implements OnInit, OnDestroy {
       });
   }
 
+  // ---- Channel ----
+
+  get channelTitlePill(): string {
+    return this.channel?.enabled ? 'On' : 'Off';
+  }
+
+  get channelSub(): string {
+    const c = this.channel;
+    if (!c?.enabled) return `Off · ${this.freeVideoCount} free videos ready`;
+    const n = c.videoIds.length;
+    return `On · ${n} ${n === 1 ? 'video' : 'videos'} · ${c.loopActive ? 'loops' : 'plays once'}`;
+  }
+
+  get viewerChannelSub(): string {
+    const c = this.viewerChannel;
+    if (!c?.on) return 'Nothing playing';
+    return `${c.count} ${c.count === 1 ? 'video' : 'videos'}${c.loop ? ' on a loop' : ''}`;
+  }
+
+  isOnChannel(video: Video | null): boolean {
+    return !!video && !!this.channel?.videoIds.includes(video.id);
+  }
+
+  private loadChannel(): void {
+    this.channelService.getMine().pipe(first()).subscribe({
+      next: c => this.channel = c,
+      error: () => this.channel = null,
+    });
+  }
+
+  openChannel(): void {
+    if (!this.channel || !this.canEdit) return;
+    const data: ChannelDialogData = {
+      channel: this.channel,
+      videos: this.videos.filter(v => v.source !== 'YOUTUBE'),
+      measured: this.lengths,
+    };
+    this.dialog.open(ChannelDialog, {
+      // Material caps dialogs at 80vw; this one is drawn wider, so the cap matches it.
+      panelClass: 'spotlight-panel', autoFocus: false, maxWidth: '94vw', data,
+    })
+      .afterClosed().pipe(first()).subscribe(saved => {
+        if (this.destroyed) return;
+        if (saved) this.channel = saved;
+        // The dialog took the controller buttons; take them back.
+        this.bindOwnerButtons();
+        const tile = document.querySelector<HTMLElement>('.tile[data-tile="channel"]');
+        if (tile) this.gamepadNavigation.requestFocus(tile);
+      });
+  }
+
+  // X on a card that visibly has focus: on or off your channel.
+  private toggleFocusedOnChannel(): void {
+    const video = this.focusedVideo as Video | null;
+    const channel = this.channel;
+    const active = document.activeElement as HTMLElement | null;
+    if (!this.canEdit || !video || !channel || this.savingChannel || this.dialog.openDialogs.length
+      || active?.dataset['videoId'] !== String(video.id)) return;
+
+    const on = channel.videoIds.includes(video.id);
+    if (!on) {
+      const blocker = channelBlocker(video, channel.subscribersOnly);
+      const why = {
+        private: 'Private videos can’t be on your channel. Publish it first.',
+        rent_buy: 'Rent or buy videos can’t be on your channel.',
+        subscribers: 'Subscriber videos need a subscribers-only channel. Turn it on in Channel.',
+      };
+      if (blocker) {
+        this.snack.open(why[blocker], 'Dismiss', { duration: 5000 });
+        return;
+      }
+    }
+    const videoIds = on ? channel.videoIds.filter(id => id !== video.id) : [...channel.videoIds, video.id];
+    const durations: Record<string, number> = {};
+    if (!on && !video.durationSeconds && this.lengths[video.id]) durations[video.id] = this.lengths[video.id];
+
+    this.savingChannel = true;
+    this.channel = { ...channel, videoIds };
+    this.channelService.update({ videoIds, durations }).pipe(first()).subscribe({
+      next: saved => {
+        this.savingChannel = false;
+        this.channel = saved;
+      },
+      error: () => {
+        this.savingChannel = false;
+        this.channel = channel;
+        this.snack.open('Couldn’t change your channel. Try again.', 'Dismiss', { duration: 5000 });
+      },
+    });
+  }
+
   private bindOwnerButtons(): void {
     this.gamepadNavigation.setAuxButtonActions({
+      x: () => this.toggleFocusedOnChannel(),
       y: () => this.playFocusedVideo(),
       lb: () => this.pressVisibilityKey(VISIBILITY_KEYS.lb),
       rb: () => this.pressVisibilityKey(VISIBILITY_KEYS.rb),
@@ -313,8 +424,10 @@ export class ProfileComponent implements OnInit, OnDestroy {
   }
 
   onMetadata(video: any, event: Event): void {
-    const secs = Math.round((event.target as HTMLVideoElement).duration);
+    const exact = (event.target as HTMLVideoElement).duration;
+    const secs = Math.round(exact);
     if (!isFinite(secs) || secs <= 0) return;
+    this.lengths[video.id] = exact;
     const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), s = secs % 60;
     const pad = (n: number) => n.toString().padStart(2, '0');
     this.durations[video.id] = h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
