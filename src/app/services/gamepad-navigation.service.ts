@@ -346,6 +346,11 @@ export class GamepadNavigationService implements OnDestroy {
     this.backAction = action;
   }
 
+  /** What B does now, so something opened on top can put it back when it closes. */
+  getBackAction(): (() => boolean) | null {
+    return this.backAction;
+  }
+
   /**
    * Page/dialog-specific override for the main Activate button (A on a
    * gamepad, Enter on a keyboard). Used by UI that tracks its own cursor
