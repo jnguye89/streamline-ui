@@ -15,8 +15,9 @@ import { AgeService } from "./services/age.service";
 import { BirthdayPromptService } from "./services/birthday-prompt.service";
 import { SeoService } from "./services/seo.service";
 import { GetTvComponent } from "./components/get-tv/get-tv.component";
-import { UserAvatarComponent } from "./components/user-avatar/user-avatar.component";
+import { firstRealPhoto, UserAvatarComponent } from "./components/user-avatar/user-avatar.component";
 import { UserService } from "./services/user.service";
+import { PosterPlayerComponent } from "./components/poster-player/poster-player.component";
 // Not referenced directly below - injecting it here is what instantiates
 // this singleton (and its chessYourTurn$ subscription) as soon as the app
 // boots, rather than lazily whenever some other component first happens to
@@ -37,6 +38,7 @@ import { ChessTurnNotificationService } from "./services/chess/chess-turn-notifi
     GamepadFocusableDirective,
     GetTvComponent,
     UserAvatarComponent,
+    PosterPlayerComponent,
   ],
   templateUrl: "./app.component.html",
   styleUrl: "./app.component.scss",
@@ -48,9 +50,9 @@ export class AppComponent implements OnInit {
   showLogout = false;
 
   /**
-   * The profile button, like the mobile app's: your Auth0 photo from the
-   * sign-in token, else your initial (skriin username, else Auth0's
-   * nickname/name), else the person icon when signed out.
+   * The profile button, like the mobile app's: your Auth0 photo, else your
+   * initial (skriin username, else Auth0's nickname/name), else the person
+   * icon when signed out.
    */
   me$: Observable<{ id: string; name: string | null; picture: string | null } | null> =
     this.deviceAuth.user$.pipe(
@@ -59,14 +61,16 @@ export class AppComponent implements OnInit {
         const fromToken = {
           id: user.sub,
           name: (user['nickname'] as string | undefined) ?? user.name ?? null,
-          picture: user.picture ?? null,
+          picture: firstRealPhoto(user.picture),
         };
         return this.users.getAuth0User(user.sub).pipe(
           map((u) => ({
             ...fromToken,
             name: u?.username || fromToken.name,
-            // The token's photo is the freshest; the API's copy covers older tokens.
-            picture: fromToken.picture ?? u?.picture ?? null,
+            // The API keeps its copy of your Auth0 photo current (a photo uploaded from the
+            // phone lands there at once), while the token's is frozen at sign-in and is often
+            // still Auth0's generated avatar. So the API's real photo first, then the token's.
+            picture: firstRealPhoto(u?.picture, fromToken.picture),
           })),
           catchError(() => of(fromToken)),
         );
