@@ -3,6 +3,7 @@ import { BehaviorSubject, Subject, skip } from "rxjs";
 import { io, Socket } from "socket.io-client";
 import { environment } from "../../../environments/environment";
 import { DeviceAuthService } from "../device-auth.service";
+import { PosterTvState } from "../../models/poster.model";
 import { ChessAck, ChessDrawDeclinedPayload, ChessDrawOfferedPayload, ChessEndedPayload, ChessJoinedPayload, ChessMovePayload, ChessYourTurnPayload } from "../../models/chess/chess-game.model";
 
 export interface RoomUserJoined {
@@ -59,6 +60,9 @@ export class RecordingSocketService implements OnDestroy {
     // ChessTurnNotificationService, not scoped to ChessGameComponent like the
     // other chess subjects above.
     chessYourTurn$ = new Subject<ChessYourTurnPayload>();
+    // What this account's TV should show, sent to the same personal room
+    // whenever a poster changes on the phone. PosterTvService follows it.
+    posterTv$ = new Subject<PosterTvState>();
 
     constructor(private deviceAuth: DeviceAuthService) {
         // Socket.IO's handshake `auth` payload (see connect() below) is
@@ -171,6 +175,10 @@ export class RecordingSocketService implements OnDestroy {
 
         this.socket.on('chess:your-turn', (payload: ChessYourTurnPayload) => {
             this.chessYourTurn$.next(payload);
+        });
+
+        this.socket.on('poster:tv', (payload: PosterTvState) => {
+            this.posterTv$.next(payload);
         });
     }
 

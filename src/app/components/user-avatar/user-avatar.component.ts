@@ -33,6 +33,20 @@ export function realPhoto(url: string | null | undefined): string | null {
 }
 
 /**
+ * The first real photo among these, most trusted first, skipping missing ones and Auth0's
+ * generated initials avatar. That one has to be skipped before choosing, not after: an
+ * account whose sign-in token still carries the generated avatar would otherwise hide the
+ * real photo they've since uploaded.
+ */
+export function firstRealPhoto(...urls: (string | null | undefined)[]): string | null {
+  for (const url of urls) {
+    const photo = realPhoto(url);
+    if (photo) return photo;
+  }
+  return null;
+}
+
+/**
  * A person as a circle, the same way the mobile app draws them: their photo, else their
  * initial on their colour, else the person icon while there's nothing to show (signed out).
  */
