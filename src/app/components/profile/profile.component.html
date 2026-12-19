@@ -63,7 +63,8 @@
       <app-user-avatar class="avatar" [userId]="userId" [name]="ownerName" [picture]="ownerPicture"></app-user-avatar>
       <span class="tile-text">
         <span class="tile-title">{{ ownerName }} <span class="pill">Follow</span></span>
-        <span class="tile-sub">{{ shownVideos.length }} {{ shownVideos.length === 1 ? 'video' : 'videos' }}</span>
+        <span *ngIf="notFound" class="tile-sub">No one has this username</span>
+        <span *ngIf="!notFound" class="tile-sub">{{ shownVideos.length }} {{ shownVideos.length === 1 ? 'video' : 'videos' }}</span>
       </span>
     </div>
     <div class="tile tile--static">

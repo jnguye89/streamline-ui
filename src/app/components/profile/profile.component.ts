@@ -89,8 +89,15 @@ export class ProfileComponent implements OnInit, OnDestroy {
     return this.videos.filter(v => v.visibility === 'free' || v.visibility === 'free_ads').length;
   }
 
+  // The username in /profile/:username (null on /profile, your own).
+  private profileParam: string | null = null;
+  // A /profile/:username link that names nobody.
+  notFound = false;
+
   get isOwnProfile() {
-    return !this.userId || this.userId === this.currentUserSub;
+    if (this.userId) return this.userId === this.currentUserSub;
+    // /profile is yours; /profile/:username is someone else's until it has been looked up.
+    return !this.profileParam;
   }
 
   constructor(
@@ -108,9 +115,48 @@ export class ProfileComponent implements OnInit, OnDestroy {
   ) { }
 
   ngOnInit(): void {
-    this.userId = this.route.snapshot.paramMap.get("id");
+    this.profileParam = this.route.snapshot.paramMap.get("username");
     this.showPreviousButton = !!this.store.snapshot;
 
+    const param = this.profileParam;
+    if (!param) {
+      this.load();
+    } else if (param.includes('|')) {
+      // An older link with an Auth0 id (auth0|...): show it, and put the username in the address.
+      this.userId = param;
+      this.load();
+      this.userService.getAuth0User(param).pipe(first()).subscribe({
+        next: u => {
+          if (!this.destroyed && u?.username) this.showUsernameInUrl(u.username);
+        },
+        error: () => { },
+      });
+    } else {
+      this.userService.getUserByUsername(param).pipe(first()).subscribe({
+        next: u => {
+          if (this.destroyed) return;
+          this.userId = u.auth0UserId;
+          this.ownerName = u.username;
+          this.ownerPicture = u.picture ?? null;
+          this.load();
+        },
+        error: () => {
+          if (this.destroyed) return;
+          this.notFound = true;
+          this.ownerName = param;
+          if (this.showPreviousButton) {
+            this.gamepadNavigation.setBackAction(() => { this.goToWatch(); return true; });
+          }
+        },
+      });
+    }
+  }
+
+  private showUsernameInUrl(username: string): void {
+    void this.router.navigate(['/profile', username], { replaceUrl: true, queryParamsHandling: 'preserve' });
+  }
+
+  private load(): void {
     // Y plays the focused video, holding Y deletes it (after asking).
     this.deviceAuth.user$.pipe(first()).subscribe(user => {
       this.currentUserSub = user?.sub ?? null;

@@ -1494,8 +1494,14 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!item || isGameItem(item)) return;
 
     const user = (item as any)?.user ?? '';
+    if (!user) return;
     this.store.set(item);
-    if (user) this.router.navigate(['/profile', user]);
+    // Items carry the owner's Auth0 id; profile links use their username.
+    this.userService.getAuth0User(user).pipe(first()).subscribe({
+      next: u => this.router.navigate(['/profile', u?.username || user]),
+      // The profile page still takes an Auth0 id, and swaps in the username itself.
+      error: () => this.router.navigate(['/profile', user]),
+    });
   }
 
   private onChatMessage(msg: ChatMessage): void {

@@ -323,7 +323,7 @@ export class SearchDialogComponent implements OnInit, OnDestroy {
 
   navigate(user: Auth0User) {
     this.ref.close();
-    this.router.navigate(['/profile', user.auth0UserId]);
+    this.router.navigate(['/profile', user.username]);
   }
 
   close() {

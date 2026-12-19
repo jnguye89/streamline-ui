@@ -14,7 +14,7 @@ export interface SeoData {
   description: string;
   /**
    * Canonical path, e.g. "/stream". Omit to use the current URL's path
-   * (right for per-item routes such as /watch/:id and /profile/:id).
+   * (right for per-item routes such as /watch/:id and /profile/:username).
    */
   canonicalPath?: string;
   /** Keep the page out of search results (login, private or unfinished screens). */

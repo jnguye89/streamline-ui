@@ -19,6 +19,11 @@ export class UserService {
         return this.http.get<Auth0User>(`${environment.baseUrl}/user/auth0/${authId}`);
     }
 
+    /** The user a /profile/<username> link names. 404 if there's no such user. */
+    getUserByUsername(username: string): Observable<Auth0User> {
+        return this.http.get<Auth0User>(`${environment.baseUrl}/user/username/${encodeURIComponent(username)}`);
+    }
+
     getAgoraUser(agoraId: string): Observable<Auth0User> {
         return this.http.get<Auth0User>(`${environment.baseUrl}/user/agora/${agoraId}`);
     }
