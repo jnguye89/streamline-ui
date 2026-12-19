@@ -31,7 +31,7 @@ export const routes: Routes = [
     component: WatchComponent,
   },
   {
-    path: "profile/:id",
+    path: "profile/:username",
     data: { seo: { title: 'Channel | skriin ai tv', description: 'Watch live streams, video podcasts and replays from this skriin channel, on your TV, phone or any browser.' } },
     loadComponent: () => import("./components/profile/profile.component").then((m) => m.ProfileComponent)
   },

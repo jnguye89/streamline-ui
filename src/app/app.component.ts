@@ -141,7 +141,7 @@ export class AppComponent implements OnInit {
       .subscribe();
   }
 
-  /** Your own profile is /profile; /profile/:id is someone else's. */
+  /** Your own profile is /profile; /profile/:username is someone else's. */
   private onOwnProfile(url: string): boolean {
     return url.split(/[?#]/)[0].replace(/\/+$/, '') === '/profile';
   }
