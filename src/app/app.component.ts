@@ -4,7 +4,7 @@ import { FlexLayoutModule } from "@angular/flex-layout";
 import { MatButtonModule } from "@angular/material/button";
 import { MatDialog } from "@angular/material/dialog";
 import { MatIconModule } from "@angular/material/icon";
-import { NavigationEnd, Router, RouterModule, RouterOutlet } from "@angular/router";
+import { Router, RouterModule, RouterOutlet } from "@angular/router";
 import { Observable, catchError, distinctUntilChanged, filter, first, map, of, shareReplay, switchMap, tap } from "rxjs";
 import { SearchDialogComponent } from "./components/search/search-dialog.component";
 import { DeviceAuthService } from "./services/device-auth.service";
@@ -17,6 +17,7 @@ import { SeoService } from "./services/seo.service";
 import { GetTvComponent } from "./components/get-tv/get-tv.component";
 import { firstRealPhoto, UserAvatarComponent } from "./components/user-avatar/user-avatar.component";
 import { UserService } from "./services/user.service";
+import { AccountMenuService } from "./services/account-menu.service";
 import { PosterPlayerComponent } from "./components/poster-player/poster-player.component";
 // Not referenced directly below - injecting it here is what instantiates
 // this singleton (and its chessYourTurn$ subscription) as soon as the app
@@ -45,9 +46,6 @@ import { ChessTurnNotificationService } from "./services/chess/chess-turn-notifi
 })
 export class AppComponent implements OnInit {
   isAuthenticated$ = this.deviceAuth.isAuthenticated$;
-
-  /** The small "Log out" button beside the profile icon, shown after pressing the icon. */
-  showLogout = false;
 
   /**
    * The profile button, like the mobile app's: your Auth0 photo, else your
@@ -89,6 +87,7 @@ export class AppComponent implements OnInit {
     private birthdayPrompt: BirthdayPromptService,
     private seo: SeoService,
     private users: UserService,
+    private accountMenu: AccountMenuService,
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     private chessTurnNotifications: ChessTurnNotificationService
   ) {}
@@ -106,13 +105,6 @@ export class AppComponent implements OnInit {
     // no-ops if a socket is already connected, and an anonymous (logged-out)
     // connection is already how anonymous spectating works elsewhere.
     this.socket.connect();
-
-    // Leaving your profile hides the Log out button again.
-    this.router.events
-      .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
-      .subscribe((e) => {
-        if (!this.onOwnProfile(e.urlAfterRedirects)) this.showLogout = false;
-      });
 
     // Once per sign-in (and once for accounts from before this existed), ask for a date of
     // birth if there's none on file. If the check itself fails, don't block the app; the
@@ -137,11 +129,11 @@ export class AppComponent implements OnInit {
             return;
           }
           // Signed in: the first press goes to your profile. Pressing it again
-          // while you're on your profile shows Log out beside it; once more hides it.
+          // while you're on your profile opens your account (subscription price,
+          // YouTube Channels, help, Log Out).
           if (this.onOwnProfile(this.router.url)) {
-            this.showLogout = !this.showLogout;
+            this.accountMenu.open();
           } else {
-            this.showLogout = false;
             this.navigate();
           }
         })
@@ -152,13 +144,6 @@ export class AppComponent implements OnInit {
   /** Your own profile is /profile; /profile/:id is someone else's. */
   private onOwnProfile(url: string): boolean {
     return url.split(/[?#]/)[0].replace(/\/+$/, '') === '/profile';
-  }
-
-  // No confirm step: pressing the icon, then Log out, is already two steps.
-  public logout() {
-    this.showLogout = false;
-    this.deviceAuth.logout();
-    this.router.navigate(['/']);
   }
 
   public openSearch() {

@@ -21,6 +21,10 @@ import { DeviceAuthService, DeviceUser } from "../../services/device-auth.servic
 import { GamepadFocusableDirective } from "../../directives/gamepad-focusable.directive";
 import { TextKeyboardDialogComponent, TextKeyboardSuggestion } from "../search/text-keyboard-dialog.component";
 import { GamepadNavigationService } from "../../services/gamepad-navigation.service";
+import { InvitePeopleDialog } from "../dialogs/invite-people.dialog";
+
+/** Podcasts are saved Private; you publish them from your profile. */
+const PODCAST_VISIBILITY = { visibility: 'private' as const, rentPriceCents: null, buyPriceCents: null };
 
 @Component({
   selector: "app-podcast",
@@ -57,6 +61,16 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
   isVideo = true;
   isPodcast = false;
   isRecording = false;
+  isStarting = false;
+  isStopping = false;
+  /** "0:58", "12:04", "1:02:09": how long this recording has run. */
+  elapsed = '0:00';
+  /** Mic loudness, 0-100, for the meter. */
+  micLevel = 0;
+  private recStartedAt = 0;
+  private recTimer: ReturnType<typeof setInterval> | undefined;
+  private meterFrame: number | undefined;
+  private audioContext: AudioContext | undefined;
   isLive = false;
   channelName = '';
   token: string | undefined;
@@ -86,6 +100,7 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
       const el = this.localPreview.nativeElement;
       el.muted = true;
       el.srcObject = this.localStream;
+      this.startMicMeter(this.localStream);
     } catch (err) {
       console.error('Camera access denied', err);
     }
@@ -230,14 +245,35 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
     this.localStream?.getAudioTracks().forEach(track => track.enabled = !this.micMuted);
   }
 
-  async ngOnInit() {
+  /** The page's controller buttons; dialogs take them over and give them back. */
+  private claimGamepad(): void {
     this.gamepadNavigation.setAuxButtonActions({ lb: () => this.toggleMic() });
-    // B: close the people picker first, otherwise back to your profile.
+    // B: close the people picker first; while recording, nothing (Stop and
+    // save is its own action); otherwise back to your profile.
     this.gamepadNavigation.setBackAction(() => {
       if (this.showUserPicker) { this.closeUserPicker(); return true; }
+      if (this.isRecording || this.isStarting) return false;
       void this.router.navigate(['/profile']);
       return true;
     });
+  }
+
+  /** Invite people into the recording (same dialog as the live). */
+  openInvite(): void {
+    if (!this.channelName || !this.isRecording) return;
+    this.dialog
+      .open(InvitePeopleDialog, {
+        panelClass: 'spotlight-panel',
+        autoFocus: false,
+        maxWidth: '94vw',
+        data: { channel: this.channelName },
+      })
+      .afterClosed()
+      .subscribe(() => this.claimGamepad());
+  }
+
+  async ngOnInit() {
+    this.claimGamepad();
 
     this.isAuthenticated$.pipe(
       takeUntil(this.destroy$)).subscribe(isAuthenticated => {
@@ -245,7 +281,7 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
       });
 
     this.socket.recordingStarted$.pipe(takeUntil(this.destroy$)).subscribe(() => {
-      this.isRecording = true;
+      this.setRecording(true);
       this.snack.open('Recording has started!', 'Dismiss', {
         duration: 10000,
         horizontalPosition: 'center',
@@ -256,7 +292,7 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
     });
 
     this.socket.recordingStopped$.pipe(takeUntil(this.destroy$)).subscribe(() => {
-      this.isRecording = false;
+      this.setRecording(false);
       this.snack.open('Recording has stopped!', 'Dismiss', {
         duration: 10000,
         horizontalPosition: 'center',
@@ -267,21 +303,93 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
+  /**
+   * Podcast: record now. On your own, this first opens a channel just for
+   * the recording (a call already has one); people can be invited into it.
+   */
   async startRecording() {
-    if (this.channelName === '') {
-      console.error('No channel name set. Cannot start recording.');
-      return;
+    if (this.isRecording || this.isStarting) return;
+    this.isStarting = true;
+    try {
+      if (!this.channelName) {
+        if (!this.userId) throw new Error('Your account is still loading.');
+        this.channelName = `podcast_${crypto.randomUUID()}`;
+        await this.socket.connect();
+        await this.orchestrator.startCall(this.userId, [], this.channelName, 'video');
+        await firstValueFrom(this.streamservice.ensureReady(this.channelName));
+      }
+      this.socket.startRecording(this.channelName);
+      await this.streamservice.start(this.channelName, undefined, false, [], PODCAST_VISIBILITY);
+      this.setRecording(true);
+    } catch (e) {
+      console.error('startRecording failed', e);
+      this.snack.open("Couldn't start recording. Try again.", 'Dismiss', { duration: 6000, verticalPosition: 'top' });
+    } finally {
+      this.isStarting = false;
     }
-    this.socket.startRecording(this.channelName);
-    await this.streamservice.start(this.channelName, undefined, false);
-    this.isRecording = true;
   }
 
   async stopRecording() {
     this.socket.stopRecording(this.channelName);
     await this.streamservice.stop(this.channelName);
-    this.isRecording = false;
+    this.setRecording(false);
     this.isLive = false;
+  }
+
+  /** Stop and save: end the recording (it goes to your profile) and leave the channel. */
+  async stopAndSave() {
+    if (this.isStopping) return;
+    this.isStopping = true;
+    try {
+      await this.hangup();
+      this.channelName = '';
+    } catch (e) {
+      console.error('stopAndSave failed', e);
+      this.snack.open("Couldn't stop the recording. Try again.", 'Dismiss', { duration: 6000, verticalPosition: 'top' });
+    } finally {
+      this.isStopping = false;
+    }
+  }
+
+  private setRecording(on: boolean): void {
+    if (on === this.isRecording && (on ? !!this.recTimer : !this.recTimer)) return;
+    this.isRecording = on;
+    clearInterval(this.recTimer);
+    this.recTimer = undefined;
+    if (!on) return;
+    this.recStartedAt = Date.now();
+    this.elapsed = '0:00';
+    this.recTimer = setInterval(() => (this.elapsed = this.formatElapsed(Date.now() - this.recStartedAt)), 1000);
+  }
+
+  private formatElapsed(ms: number): string {
+    const total = Math.floor(ms / 1000);
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const sec = `${total % 60}`.padStart(2, '0');
+    return h ? `${h}:${`${m}`.padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+  }
+
+  /** Mic meter from the local preview's audio. */
+  private startMicMeter(stream: MediaStream): void {
+    if (!stream.getAudioTracks().length || typeof AudioContext === 'undefined') return;
+    try {
+      this.audioContext = new AudioContext();
+      const analyser = this.audioContext.createAnalyser();
+      analyser.fftSize = 512;
+      this.audioContext.createMediaStreamSource(stream).connect(analyser);
+      const data = new Uint8Array(analyser.fftSize);
+      const tick = () => {
+        analyser.getByteTimeDomainData(data);
+        let peak = 0;
+        for (const v of data) peak = Math.max(peak, Math.abs(v - 128));
+        this.micLevel = Math.min(100, Math.round((peak / 128) * 160));
+        this.meterFrame = requestAnimationFrame(tick);
+      };
+      tick();
+    } catch {
+      // No meter; recording is unaffected.
+    }
   }
 
   async toggleLive() {
@@ -371,6 +479,9 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
     this.gamepadNavigation.clearAuxButtonActions();
     this.gamepadNavigation.setBackAction(null);
     this.localStream?.getTracks().forEach(t => t.stop());
+    clearInterval(this.recTimer);
+    if (this.meterFrame) cancelAnimationFrame(this.meterFrame);
+    void this.audioContext?.close().catch(() => undefined);
     (async () => {
       try {
         if (this.isRecording) {

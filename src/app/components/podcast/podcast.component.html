@@ -51,72 +51,112 @@
     </div>
   </div>
 
-  <!-- ── TV camera chrome (handoff 21_podcast_setup) ── -->
+  <!-- ── TV camera chrome (handoff 21_podcast_setup; recording: podcast_recording) ── -->
   <div class="cam-scrim"></div>
 
   <span class="cam-chip cam-chip--left">
     <span class="cam-ic" [style.--ic]="icon('mic')"></span>Podcast
   </span>
-  <span class="cam-chip cam-chip--right">
-    <span class="cam-ic" [style.--ic]="icon('globe')"></span>Public by default
+  <span class="cam-chip cam-chip--center rec-chip" *ngIf="isRecording" role="timer" aria-live="off">
+    <span class="rec-dot" aria-hidden="true"></span>REC&nbsp; {{ elapsed }}
   </span>
+  <span class="cam-chip cam-chip--right">
+    <span class="cam-ic" [style.--ic]="icon('lock')"></span>Private until you publish it
+  </span>
+
+  <!-- Recording: red corners round the picture. -->
+  <ng-container *ngIf="isRecording">
+    <span class="rec-corner rec-corner--tl" aria-hidden="true"></span>
+    <span class="rec-corner rec-corner--tr" aria-hidden="true"></span>
+    <span class="rec-corner rec-corner--bl" aria-hidden="true"></span>
+    <span class="rec-corner rec-corner--br" aria-hidden="true"></span>
+  </ng-container>
 
   <div class="cam-dock">
     <div class="cam-box" *ngIf="!isRecording && !showUserPicker">
       <div class="cam-note cam-note--plain">
-        <span class="cam-ic" [style.--ic]="icon('globe')"></span>
-        <span><b>Public by default.</b> Records you and the people you call.
-          Saved to your profile as Free; you can make it Private there after.</span>
+        <span class="cam-ic" [style.--ic]="icon('lock')"></span>
+        <span><b>Private until you publish it.</b> Records you and the people you invite.
+          Saved to your profile as Private; publish it there when you're ready.</span>
       </div>
     </div>
 
     <div class="cam-bar">
-      <!-- The podcast camera is the webcam only; Screen needs the Live page's inputs. -->
+      <!-- The podcast camera is the webcam only for now; Screen needs the Live page's inputs. -->
       <div class="cam-group">
         <span class="cam-seg cam-seg--on">Webcam</span>
+        <button type="button" class="cam-seg" disabled title="Screen is coming to podcasts soon">Screen</button>
+        <button type="button" class="cam-seg" disabled title="Screen is coming to podcasts soon">Screen + cam</button>
+      </div>
+
+      <div class="cam-group cam-swap cam-swap--off" aria-hidden="true">
+        <span>W</span><span class="cam-ic" [style.--ic]="icon('swap')"></span><span class="cam-dim">S</span>
       </div>
 
       <span class="cam-sep"></span>
 
       <div class="cam-group cam-audio" [class.cam-audio--muted]="micMuted">
         <span class="cam-ic" [style.--ic]="icon('mic')"></span>Mic
+        <span class="cam-meter" aria-hidden="true">
+          <span class="cam-meter__fill" [style.width.%]="micMuted ? 0 : micLevel"></span>
+        </span>
         <button gamepadFocusable class="cam-kbd" type="button"
           [attr.aria-pressed]="!micMuted"
           [attr.aria-label]="(micMuted ? 'Unmute microphone' : 'Mute microphone') + ' (or press LB)'"
           (click)="toggleMic()">LB</button>
       </div>
 
+      <div class="cam-group cam-audio cam-audio--muted" title="Screen audio is coming to podcasts soon">
+        <span class="cam-ic" [style.--ic]="icon('speaker')"></span>Screen audio
+        <span class="cam-meter" aria-hidden="true"><span class="cam-meter__fill" style="width: 0"></span></span>
+        <button type="button" class="cam-kbd" disabled aria-label="Screen audio is coming to podcasts soon">RB</button>
+      </div>
+
       <span class="cam-sep"></span>
+
+      <!-- Podcasts are saved Private; you publish them from your profile. -->
+      <span class="cam-private cam-private--on" title="Saved as Private until you publish it">
+        <span class="cam-ic" [style.--ic]="icon('lock')"></span>Private<span class="cam-onoff">On</span>
+      </span>
 
       <!-- Simulcast is for lives, so the circles are greyed out here. -->
       <span class="cam-circle cam-circle--dim" aria-hidden="true">s</span>
       <span class="cam-circle cam-circle--dim" aria-hidden="true">T</span>
       <span class="cam-circle cam-circle--dim" aria-hidden="true">K</span>
       <span class="cam-circle cam-circle--dim" aria-hidden="true">Y</span>
+      <span class="cam-circle cam-circle--dim" aria-hidden="true">R</span>
     </div>
 
+    <!-- Recording: Invite people, Stop and save -->
+    <div class="cam-actions cam-actions--rec" *ngIf="isRecording; else setupActions">
+      <button gamepadFocusable type="button" class="cam-pill" (click)="openInvite()">
+        <span class="cam-ic" [style.--ic]="icon('invite')"></span>Invite people
+      </button>
+      <button gamepadFocusable type="button" class="cam-pill" [disabled]="isStopping" (click)="stopAndSave()">
+        <span class="rec-stop" aria-hidden="true"></span>{{ isStopping ? 'Saving…' : 'Stop and save' }}
+      </button>
+    </div>
+
+    <ng-template #setupActions>
     <div class="cam-actions">
-      <!-- Not recording: Go live takes you to the Live page.
-           Recording: it also streams the recording live (as before). -->
-      <button gamepadFocusable type="button" class="cam-action cam-action--live"
-        (click)="isRecording ? toggleLive() : goTo('/stream')">
+      <button gamepadFocusable type="button" class="cam-action cam-action--live" (click)="goTo('/stream')">
         <span class="cam-ic" [style.--ic]="icon('go_live')"></span>
         <span class="cam-action__text">
-          <span class="cam-action__title">{{ isLive ? 'End live' : 'Go live' }}</span>
-          <span class="cam-action__sub">{{ isLive ? 'Recording stays on' : 'Public by default' }}</span>
+          <span class="cam-action__title">Go live</span>
+          <span class="cam-action__sub">Public by default</span>
         </span>
       </button>
 
       <button gamepadFocusable type="button" class="cam-action cam-action--here"
-        (click)="isRecording ? stopRecording() : startRecording()">
+        [disabled]="isStarting" (click)="startRecording()">
         <span class="cam-ic" [style.--ic]="icon('mic')"></span>
         <span class="cam-action__text">
-          <span class="cam-action__title">{{ isRecording ? 'Stop recording' : 'Podcast' }}</span>
-          <span class="cam-action__sub">{{ isRecording ? 'Recording…' : 'Record · public by default' }}</span>
+          <span class="cam-action__title">{{ isStarting ? 'Starting…' : 'Podcast' }}</span>
+          <span class="cam-action__sub">Record · private until you publish</span>
         </span>
       </button>
 
-      <button gamepadFocusable type="button" class="cam-action" (click)="toggleUserPicker()">
+      <button gamepadFocusable type="button" class="cam-action" [disabled]="isStarting" (click)="toggleUserPicker()">
         <span class="cam-ic" [style.--ic]="icon('call')"></span>
         <span class="cam-action__text">
           <span class="cam-action__title">Call</span>
@@ -124,13 +164,14 @@
         </span>
       </button>
     </div>
+    </ng-template>
   </div>
 
   <div class="cam-keyline">
     <span class="cam-key"><span class="cam-cap">◀</span><span class="cam-cap">▲</span><span class="cam-cap">▼</span><span class="cam-cap">▶</span>Move</span>
     <span class="cam-key"><span class="cam-cap">A</span>Choose</span>
     <span class="cam-key"><span class="cam-cap cam-cap--sq">LB</span>Mic</span>
-    <span class="cam-key"><span class="cam-cap">B</span>Back to your profile</span>
+    <span class="cam-key" *ngIf="!isRecording"><span class="cam-cap">B</span>Back to your profile</span>
   </div>
 
 </div>

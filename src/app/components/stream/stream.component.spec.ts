@@ -134,7 +134,7 @@ describe('StreamComponent', () => {
         'stopPublish',
         'leave',
       ],
-      { isLive$ },
+      { isLive$, isPaused$: new BehaviorSubject(false) },
     );
     rtc.join.and.resolveTo();
     rtc.syncPublishedAudio.and.resolveTo();
@@ -991,7 +991,7 @@ describe('StreamComponent screen/webcam role detection', () => {
         'stopPublish',
         'leave',
       ],
-      { isLive$: new BehaviorSubject(false) },
+      { isLive$: new BehaviorSubject(false), isPaused$: new BehaviorSubject(false) },
     );
     rtc.join.and.resolveTo();
     rtc.leave.and.resolveTo();

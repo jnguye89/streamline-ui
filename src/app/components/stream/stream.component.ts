@@ -52,6 +52,7 @@ import {
   RecordingSocketService,
 } from "../../services/socket/recording.service";
 import { ConfirmEndStreamDialog } from "../dialogs/confirm-stream.dialog";
+import { InvitePeopleDialog } from "../dialogs/invite-people.dialog";
 
 /**
  * Which video source(s) are currently feeding the stream. This mirrors the
@@ -132,6 +133,8 @@ export class StreamComponent
 
   isAuthenticated = false;
   isLive = this.rtcStreamService.isLive$.value;
+  isPaused = this.rtcStreamService.isPaused$.value;
+  isPausing = false;
   previewState: MediaPreviewState = this.mediaInput.previewSnapshot;
   isReady = false;
   isStarting = false;
@@ -204,6 +207,9 @@ export class StreamComponent
     this.isLive$
       .pipe(takeUntil(this.destroy$))
       .subscribe((isLive) => (this.isLive = isLive));
+    this.rtcStreamService.isPaused$
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((isPaused) => (this.isPaused = isPaused));
     this.previewState$
       .pipe(takeUntil(this.destroy$))
       .subscribe((previewState) => (this.previewState = previewState));
@@ -211,6 +217,11 @@ export class StreamComponent
       .pipe(takeUntil(this.destroy$))
       .subscribe((media) => this.onMediaState(media));
 
+    this.claimGamepad();
+  }
+
+  /** The page's controller buttons; dialogs take them over and give them back. */
+  private claimGamepad(): void {
     // Controller Map v2 (Live broadcaster layer): X swaps the
     // primary/facecam pairing (only meaningful, and only wired up
     // on-screen, while Screen + cam is active); Y advances Webcam -> Screen
@@ -294,6 +305,35 @@ export class StreamComponent
     }).map((target) => target.label);
     if (names.length === 0) return null;
     return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
+  }
+
+  /** Invite people into the live (handoff: live > Invite people). */
+  openInvite(): void {
+    if (!this.channelName || !this.isLive) return;
+    this.dialog
+      .open(InvitePeopleDialog, {
+        panelClass: 'spotlight-panel',
+        autoFocus: false,
+        maxWidth: '94vw',
+        data: { channel: this.channelName },
+      })
+      .afterClosed()
+      .subscribe(() => this.claimGamepad());
+  }
+
+  /** Pause keeps the live going but sends black and silence until resumed. */
+  async togglePause(): Promise<void> {
+    if (!this.isLive || this.isPausing) return;
+    this.isPausing = true;
+    try {
+      await this.rtcStreamService.setPaused(!this.isPaused);
+    } catch {
+      this.workflowError = this.isPaused
+        ? "Couldn't resume the live. Try again."
+        : "Couldn't pause the live. Try again.";
+    } finally {
+      this.isPausing = false;
+    }
   }
 
   goTo(path: string): void {

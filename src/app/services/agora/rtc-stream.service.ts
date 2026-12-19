@@ -50,6 +50,8 @@ export class RtcStreamService implements OnDestroy {
   private joined = false;
 
   readonly isLive$ = new BehaviorSubject(false);
+  /** Live but paused: still published, sending black video and silence. */
+  readonly isPaused$ = new BehaviorSubject(false);
 
   async join(
     appId: string,
@@ -113,6 +115,7 @@ export class RtcStreamService implements OnDestroy {
       frameRate: settings.frameRate,
     });
     this.trackSources.set(replacementVideo, sourceVideo);
+    if (this.isPaused$.value) await replacementVideo.setMuted(true);
     let previousVideoUnpublished = false;
     try {
       await client.unpublish(previousVideo);
@@ -172,6 +175,7 @@ export class RtcStreamService implements OnDestroy {
       mediaStreamTrack: sourceAudio,
     });
     this.trackSources.set(replacementAudio, sourceAudio);
+    if (this.isPaused$.value) await replacementAudio.setMuted(true);
 
     if (!previousAudio) {
       try {
@@ -206,7 +210,18 @@ export class RtcStreamService implements OnDestroy {
     }
   }
 
+  /**
+   * Pause or resume the live. The tracks stay published (the session and
+   * its recording keep going); while paused they send black and silence.
+   */
+  async setPaused(paused: boolean): Promise<void> {
+    if (!this.isLive$.value) return;
+    await Promise.all(this.localTracks.map((track) => track.setMuted(paused)));
+    this.isPaused$.next(paused);
+  }
+
   async stopPublish(): Promise<void> {
+    this.isPaused$.next(false);
     if (this.isLive$.value && this.localTracks.length > 0) {
       try {
         const client = await this.clientPromise;
@@ -240,6 +255,7 @@ export class RtcStreamService implements OnDestroy {
   ngOnDestroy(): void {
     void this.leave().catch(() => undefined);
     this.isLive$.complete();
+    this.isPaused$.complete();
   }
 
   private async prepareLocalTracks(stream: MediaStream): Promise<void> {

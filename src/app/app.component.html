@@ -7,9 +7,6 @@
       </ng-container>
       <ng-template #signedOut><mat-icon class="transparent icon">person</mat-icon></ng-template>
     </button>
-    <button gamepadFocusable *ngIf="showLogout && (me$ | async)" type="button" class="logout-btn" (click)="logout()">
-      <span class="logout-btn__icon" aria-hidden="true"></span>Log out
-    </button>
   </div>
   <div>
     <a gamepadFocusable mat-button class="transparent button large-button" routerLink="/podcast">

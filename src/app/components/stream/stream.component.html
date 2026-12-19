@@ -272,26 +272,41 @@
       </ng-container>
     </div>
 
-    <!-- Go live, Podcast, Call -->
+    <!-- While live: Invite people, Ad breaks, Pause, End -->
+    <div class="cam-actions cam-actions--live" *ngIf="isLive; else setupActions">
+      <button gamepadFocusable type="button" class="cam-pill" (click)="openInvite()">
+        <span class="cam-ic" [style.--ic]="icon('invite')"></span>Invite people
+      </button>
+      <!-- Ad breaks need the API's ad support first. -->
+      <button type="button" class="cam-pill" disabled title="Ad breaks are coming soon">Ad breaks · Off</button>
+      <button gamepadFocusable type="button" class="cam-pill cam-pill--pause"
+        [attr.aria-pressed]="isPaused" [disabled]="isPausing" (click)="togglePause()">
+        <span class="cam-ic" [style.--ic]="icon(isPaused ? 'play' : 'pause')"></span>{{ isPaused ? 'Resume' : 'Pause' }}
+      </button>
+      <button gamepadFocusable type="button" class="cam-pill" aria-label="End stream" (click)="stopWebcam()">End</button>
+    </div>
+
+    <!-- Before the start: Go live, Podcast, Call -->
+    <ng-template #setupActions>
     <div class="cam-actions">
       <button gamepadFocusable type="button" class="cam-action cam-action--live cam-action--here"
-        [attr.aria-label]="isLive ? 'Stop streaming' : 'Go live'"
-        (click)="isLive ? stopWebcam() : resumeWebcam()"
-        [disabled]="isStarting || (!isLive && (!isReady || previewState.status === 'error' || !mediaInput.snapshot.selection.videoDeviceId))">
+        aria-label="Go live"
+        (click)="resumeWebcam()"
+        [disabled]="isStarting || !isReady || previewState.status === 'error' || !mediaInput.snapshot.selection.videoDeviceId">
         <span class="cam-ic" [style.--ic]="icon('go_live')"></span>
         <span class="cam-action__text">
-          <span class="cam-action__title">{{ isLive ? 'End stream' : isStarting ? 'Starting…' : 'Go live' }}</span>
-          <span class="cam-action__sub">{{ isLive ? 'You are live' : 'Public by default' }}</span>
+          <span class="cam-action__title">{{ isStarting ? 'Starting…' : 'Go live' }}</span>
+          <span class="cam-action__sub">Public by default</span>
         </span>
       </button>
-      <button gamepadFocusable type="button" class="cam-action" [disabled]="isLive || isStarting" (click)="goTo('/podcast')">
+      <button gamepadFocusable type="button" class="cam-action" [disabled]="isStarting" (click)="goTo('/podcast')">
         <span class="cam-ic" [style.--ic]="icon('mic')"></span>
         <span class="cam-action__text">
           <span class="cam-action__title">Podcast</span>
-          <span class="cam-action__sub">Record · public by default</span>
+          <span class="cam-action__sub">Record · private until you publish</span>
         </span>
       </button>
-      <button gamepadFocusable type="button" class="cam-action" [disabled]="isLive || isStarting" (click)="goTo('/call')">
+      <button gamepadFocusable type="button" class="cam-action" [disabled]="isStarting" (click)="goTo('/call')">
         <span class="cam-ic" [style.--ic]="icon('call')"></span>
         <span class="cam-action__text">
           <span class="cam-action__title">Call</span>
@@ -299,6 +314,7 @@
         </span>
       </button>
     </div>
+    </ng-template>
   </ng-container>
 
   <ng-template #loginControl>

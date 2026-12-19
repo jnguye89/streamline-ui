@@ -30,6 +30,11 @@ export class RtmService {
   }>();
   readonly callSignals$ = new Subject<InvitePayload>();
 
+  /** Signed in to RTM (presence and call invites work). */
+  get isLoggedIn(): boolean {
+    return !!this.client;
+  }
+
   async login(appId: string, uid: number, token: string) {
     const { default: AgoraRTM } = await import('agora-rtm-sdk');
     this.me = uid;

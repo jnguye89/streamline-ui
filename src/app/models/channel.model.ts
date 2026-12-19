@@ -34,6 +34,8 @@ export interface Channel {
   subscribersOnly: boolean;
   adBreaks: boolean;
   totalSeconds: number;
+  // Subscribers only, and you don't subscribe: videos is then empty.
+  locked?: boolean;
   videos: Video[];
 }
 

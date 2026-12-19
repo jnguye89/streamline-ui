@@ -639,6 +639,12 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
           this.fetchingRouteVideoId = null;
           // Navigated elsewhere while this was in flight - stale response.
           if (this.route.snapshot.paramMap.get('id') !== videoId) return;
+          // A Subscribers video they don't subscribe to: nothing to play, so the
+          // normal first-init fallback takes over, as for a video that's gone.
+          if (video.locked) {
+            this.snackBar.open('That video is for subscribers. Subscribe in the skriin app to watch it.', 'Dismiss', { duration: 6000 });
+            return;
+          }
 
           const item = this.mapVod(video);
           if (!this.playlist.some(p => `${p.id}` === videoId)) {

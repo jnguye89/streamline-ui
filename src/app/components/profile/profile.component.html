@@ -96,13 +96,17 @@
     <div *ngFor="let video of shownVideos" class="card" gamepadFocusable tabindex="0"
          [attr.data-video-id]="video.id" (focus)="focusedVideo = video" (click)="onTileClick($event, video)">
       <img *ngIf="video.thumbnailUrl" class="card-media" [src]="video.thumbnailUrl" alt="" />
-      <video *ngIf="!video.thumbnailUrl && video.source !== 'YOUTUBE'" class="card-media video-player"
+      <video *ngIf="!video.thumbnailUrl && video.source !== 'YOUTUBE' && !video.locked" class="card-media video-player"
         [src]="(video.processedPath ?? video.videoPath) + '#t=0.1'" preload="metadata" loop playsinline
         (loadedmetadata)="onMetadata(video, $event)"></video>
       <!-- YouTube exposes no raw playable file, only its iframe embed player -->
       <iframe *ngIf="!video.thumbnailUrl && video.source === 'YOUTUBE'" class="card-media youtube-frame"
         [src]="video.videoPath | safeUrl" tabindex="-1"
         allow="accelerometer; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+
+      <span *ngIf="video.locked" class="locked" aria-label="Locked: for subscribers">
+        <span class="ic" [style.--ic]="icon('lock')"></span>
+      </span>
 
       <button *ngIf="!isOwnProfile" class="more-btn" tabindex="-1" aria-label="Options"
         (click)="openOptions(video); $event.stopPropagation()">···</button>
@@ -114,7 +118,7 @@
       <span *ngIf="video.source !== 'YOUTUBE'" class="chip chip--views">
         <span class="ic" [style.--ic]="icon('eye')"></span>{{ (video.viewCount ?? 0) | compactCount }}
       </span>
-      <span *ngIf="durations[video.id]" class="chip chip--time">{{ durations[video.id] }}</span>
+      <span *ngIf="durations[video.id] || lengthOf(video) as time" class="chip chip--time">{{ time }}</span>
       <span *ngIf="isOwnProfile && isOnChannel(video)" class="chip chip--channel">
         <span class="ic" [style.--ic]="icon('loop')"></span>Channel
       </span>

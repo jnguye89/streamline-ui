@@ -1,0 +1,52 @@
+<div class="sp" [class.sp--busy]="saving">
+  <ng-container *ngIf="view === 'pick'; else own">
+    <h2 class="sp-title">Subscription price</h2>
+    <p class="sp-sub">One monthly price for all your subscriber videos, subscriber lives and a subscribers channel. Lower it and current subscribers pay less from their next renewal; raise it and only new subscribers pay more.</p>
+
+    <div class="sp-prices">
+      <button *ngFor="let cents of choices" gamepadFocusable type="button" class="sp-price"
+        [attr.aria-pressed]="cents === price" [attr.aria-label]="format(cents) + ' a month'"
+        [disabled]="saving" (click)="pick(cents)">{{ format(cents) }}</button>
+    </div>
+
+    <button gamepadFocusable type="button" class="sp-own" data-own [disabled]="saving" (click)="openOwn()">
+      <span class="sp-own-text">
+        <span class="sp-own-title"><span class="ic" style="--ic: url(/assets/icons/tv/plus.svg)"></span>Your own price</span>
+        <span class="sp-own-sub">Set a price that is not in the list</span>
+      </span>
+      <span class="sp-pill">Set</span>
+    </button>
+
+    <p class="sp-note">Your own price can only be set here. It then shows as a choice wherever this price can be picked.</p>
+  </ng-container>
+
+  <ng-template #own>
+    <h2 class="sp-title">Your own subscription price</h2>
+    <p class="sp-sub">Per month. It replaces the price everywhere it shows.</p>
+
+    <div class="sp-digits" role="group" [attr.aria-label]="'Your own price, ' + format(+digits.join(''))">
+      <span class="sp-dollar">$</span>
+      <ng-container *ngFor="let d of digits; let i = index">
+        <span *ngIf="i === dollarBoxes" class="sp-point">.</span>
+        <div class="sp-box" [class.sp-box--on]="i === cursor" [class.sp-box--dim]="dim(i)" (click)="select(i)">
+          <button *ngIf="i === cursor" type="button" class="sp-step" aria-label="Up" (click)="change(1, i); $event.stopPropagation()">▲</button>
+          <span class="sp-digit">{{ d }}</span>
+          <button *ngIf="i === cursor" type="button" class="sp-step" aria-label="Down" (click)="change(-1, i); $event.stopPropagation()">▼</button>
+        </div>
+      </ng-container>
+      <span class="sp-per">/mo</span>
+    </div>
+  </ng-template>
+
+  <p class="sp-error" *ngIf="error" role="alert">{{ error }}</p>
+
+  <div class="sp-keys">
+    <ng-container *ngIf="view === 'own'">
+      <span class="sp-key"><span class="sp-cap">▲</span><span class="sp-cap">▼</span>Change the number</span>
+      <span class="sp-key"><span class="sp-cap">◀</span><span class="sp-cap">▶</span>Next number</span>
+      <button type="button" class="sp-key" (click)="saveOwn()"><span class="sp-cap">A</span>Save</button>
+    </ng-container>
+    <span *ngIf="view === 'pick'" class="sp-key"><span class="sp-cap">A</span>Pick</span>
+    <button type="button" class="sp-key" (click)="back()"><span class="sp-cap">B</span>Back</button>
+  </div>
+</div>

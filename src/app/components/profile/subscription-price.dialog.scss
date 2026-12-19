@@ -1,0 +1,156 @@
+:host { display: block; }
+
+.sp {
+  padding: 28px 32px 24px;
+  width: min(880px, 92vw);
+  box-sizing: border-box;
+  color: #fff;
+  background: #19191c;
+  border: 2px solid #2e2e33;
+  border-radius: 24px;
+  font-family: Inter, system-ui, sans-serif;
+}
+
+.sp--busy { cursor: progress; }
+
+.sp-title { margin: 0; font: 600 28px/1.2 Inter, system-ui, sans-serif; }
+.sp-sub { margin: 6px 0 20px; color: rgba(255, 255, 255, .72); font-size: 17px; font-weight: 500; }
+
+.sp-prices { display: flex; gap: 14px; }
+
+.sp-price {
+  flex: 1;
+  height: 72px;
+  border: 0;
+  border-radius: 36px;
+  background: #2e2e33;
+  color: #fff;
+  font: 700 24px/1 Inter, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.sp-price[aria-pressed="true"] { background: #4f46e5; }
+
+.sp-price:focus,
+.sp-price.gamepad-focused,
+.sp-own:focus,
+.sp-own.gamepad-focused { outline: 4px solid #fff; outline-offset: 2px; }
+.sp-price:focus:not(.gamepad-focused):not(:focus-visible),
+.sp-own:focus:not(.gamepad-focused):not(:focus-visible) { outline: none; }
+
+.sp-own {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-top: 14px;
+  padding: 12px 18px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 12px;
+  background: #26262a;
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+}
+.sp-own-text { display: flex; flex-direction: column; gap: 4px; }
+.sp-own-title { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 600; }
+.sp-own-sub { color: rgba(255, 255, 255, .6); font-size: 15px; font-weight: 500; }
+.sp-pill {
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: #3a3a40;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.sp-note { margin: 12px 0 0; color: rgba(255, 255, 255, .72); font-size: 16px; font-weight: 500; }
+
+// ---- Your own price ----
+
+.sp-digits {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 8px 0 4px;
+}
+.sp-dollar { margin-right: 6px; font-size: 56px; font-weight: 700; }
+.sp-point { font-size: 56px; font-weight: 700; color: rgba(255, 255, 255, .72); }
+.sp-per { margin-left: 10px; color: rgba(255, 255, 255, .72); font-size: 20px; font-weight: 500; }
+
+.sp-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 88px;
+  height: 168px;
+  border-radius: 14px;
+  background: #26262a;
+  cursor: pointer;
+  user-select: none;
+}
+.sp-box--on {
+  width: 100px;
+  height: 184px;
+  border-radius: 20px;
+  background: #fff;
+  color: #111;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, .25);
+}
+.sp-box--dim .sp-digit { color: rgba(255, 255, 255, .35); }
+.sp-digit { font-size: 64px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+.sp-box--on .sp-digit { color: #111; }
+
+.sp-step {
+  padding: 8px 16px;
+  border: 0;
+  background: none;
+  color: #555;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+// ---- Both ----
+
+.sp-error { margin: 12px 0 0; color: #ff8a9e; font-size: 16px; font-weight: 600; }
+
+.sp-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px;
+  margin-top: 18px;
+}
+.sp-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, .8);
+  font: 500 17px/1 Inter, system-ui, sans-serif;
+}
+button.sp-key { cursor: pointer; }
+.sp-cap {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid rgba(255, 255, 255, .8);
+  border-radius: 50%;
+  box-sizing: border-box;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ic {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  background: currentColor;
+  -webkit-mask: var(--ic) center / contain no-repeat;
+  mask: var(--ic) center / contain no-repeat;
+}
