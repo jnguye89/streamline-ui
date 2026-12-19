@@ -179,7 +179,9 @@
     display: flex;
     align-items: center;
     gap: cam-px(14);
-    width: min(#{cam-px(1647)}, calc(100vw - 32px));
+    // Fits its controls, as wide as the screen at most.
+    width: max-content;
+    max-width: calc(100vw - 32px);
     box-sizing: border-box;
     height: max(52px, #{cam-px(72)});
     padding: 0 cam-px(14);
@@ -411,6 +413,56 @@
     &.gamepad-focused {
       outline: none;
       box-shadow: 0 0 0 4px #fff !important;
+    }
+  }
+
+  // The action pills while on air (live: Invite people, Ad breaks, Pause, End;
+  // podcast recording: Invite people, Stop and save).
+  .cam-actions--live,
+  .cam-actions--rec {
+    align-items: center;
+  }
+
+  .cam-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: cam-px(14);
+    height: max(56px, #{cam-px(84)});
+    padding: 0 cam-px(40);
+    box-sizing: border-box;
+    border: 2px solid rgba(255, 255, 255, 0.32);
+    border-radius: 999px;
+    background: rgba(18, 18, 20, 0.6);
+    color: #fff;
+    font-family: Inter, system-ui, sans-serif;
+    font-size: max(18px, #{cam-px(30)});
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+
+    .cam-ic { font-size: max(18px, #{cam-px(26)}); }
+
+    &--pause {
+      min-width: cam-px(244);
+      border-color: #fff;
+    }
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.55;
+    }
+
+    // Focused: filled white with a ring (Pause in the mockup).
+    // !important: beats the app-wide faint .gamepad-focused ring.
+    &:focus-visible,
+    &.gamepad-focused {
+      outline: none;
+      border-color: #fff;
+      background: #fff;
+      color: #111;
+      box-shadow: 0 0 0 4px rgba(18, 18, 20, 0.9), 0 0 0 7px #fff !important;
+      transform: none !important;
     }
   }
 

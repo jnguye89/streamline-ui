@@ -18,17 +18,16 @@ import { GamepadFocusableDirective } from "../../directives/gamepad-focusable.di
 import { GamepadNavigationService } from "../../services/gamepad-navigation.service";
 import { ConfirmEndStreamDialog } from "../dialogs/confirm-stream.dialog";
 import { StreamKeysDialog } from "../dialogs/stream-keys.dialog";
-import { YoutubeChannelsDialog } from "../dialogs/youtube-channels.dialog";
 import { SafeUrlPipe } from "../../pipes/safe-url.pipe";
 import { CompactCountPipe } from "../../pipes/compact-count.pipe";
 import { RouterLink } from "@angular/router";
 import { UserService } from "../../services/user.service";
-import { AccountDialog } from "./account.dialog";
 import { VideoOptionsDialog } from "./video-options.dialog";
 import { MatSnackBar, MatSnackBarModule } from "@angular/material/snack-bar";
 import { Video } from "../../models/video.model";
 import { VIDEO_VISIBILITY_OPTIONS, VISIBILITY_KEYS, VideoVisibility, formatPrices, visibilityChange } from "../../models/video-visibility.model";
 import { VisibilityDialog } from "./visibility.dialog";
+import { AccountMenuService } from "../../services/account-menu.service";
 import { UserAvatarComponent } from "../user-avatar/user-avatar.component";
 import { ChannelService } from "../../services/channel.service";
 import { MyChannel, channelBlocker } from "../../models/channel.model";
@@ -66,7 +65,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
 
   // Your channel (owner), or whether theirs is on (viewer).
   channel: MyChannel | null = null;
-  viewerChannel: { on: boolean; count: number; loop: boolean } | null = null;
+  viewerChannel: { on: boolean; count: number; loop: boolean; locked: boolean } | null = null;
   private savingChannel = false;
 
   private savingVisibility = new Set<number>();
@@ -105,6 +104,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
     private snack: MatSnackBar,
     private readonly gamepadNavigation: GamepadNavigationService,
     private channelService: ChannelService,
+    private accountMenu: AccountMenuService,
   ) { }
 
   ngOnInit(): void {
@@ -129,8 +129,8 @@ export class ProfileComponent implements OnInit, OnDestroy {
         this.gamepadNavigation.setBackAction(() => { this.goToWatch(); return true; });
       }
       this.channelService.getForUser(this.userId!).pipe(first()).subscribe({
-        next: c => this.viewerChannel = { on: true, count: c.videos.length, loop: c.loop },
-        error: () => this.viewerChannel = { on: false, count: 0, loop: false },
+        next: c => this.viewerChannel = { on: true, count: c.videos.length, loop: c.loop, locked: !!c.locked },
+        error: () => this.viewerChannel = { on: false, count: 0, loop: false, locked: false },
       });
       this.userService.getAuth0User(this.userId!).pipe(first()).subscribe({
         next: u => {
@@ -208,6 +208,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
   get viewerChannelSub(): string {
     const c = this.viewerChannel;
     if (!c?.on) return 'Nothing playing';
+    if (c.locked) return 'For subscribers';
     return `${c.count} ${c.count === 1 ? 'video' : 'videos'}${c.loop ? ' on a loop' : ''}`;
   }
 
@@ -294,22 +295,10 @@ export class ProfileComponent implements OnInit, OnDestroy {
     }, { y: () => this.deleteFocusedVideo() });
   }
 
-  openYoutubeChannels(): void {
-    this.dialog.open(YoutubeChannelsDialog, { panelClass: 'spotlight-panel', autoFocus: false });
-  }
-
-  // Account (YouTube Channels, help, Log Out) - behind "+ Menu".
+  // Account (subscription price, YouTube Channels, help, Log Out) - behind "+ Menu",
+  // and the profile button in the header.
   openAccount(): void {
-    this.deviceAuth.user$.pipe(first()).subscribe(user => {
-      this.dialog.open(AccountDialog, {
-        panelClass: 'spotlight-panel',
-        autoFocus: false,
-        data: { name: user?.['nickname'] ?? user?.name ?? user?.email ?? 'Your account' },
-      }).afterClosed().pipe(first()).subscribe(choice => {
-        if (choice === 'youtube') this.openYoutubeChannels();
-        if (choice === 'logout') this.logout();
-      });
-    });
+    this.accountMenu.open();
   }
 
   icon(name: string): string {
@@ -423,6 +412,15 @@ export class ProfileComponent implements OnInit, OnDestroy {
     });
   }
 
+  // The API's length, as the cards show it: locked videos have no metadata to read.
+  lengthOf(video: Video): string | null {
+    const secs = Math.round(video.durationSeconds ?? 0);
+    if (secs <= 0) return null;
+    const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), s = secs % 60;
+    const pad = (n: number) => n.toString().padStart(2, '0');
+    return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+  }
+
   onMetadata(video: any, event: Event): void {
     const exact = (event.target as HTMLVideoElement).duration;
     const secs = Math.round(exact);
@@ -447,24 +445,6 @@ export class ProfileComponent implements OnInit, OnDestroy {
     const video = this.focusedVideo && this.cardOf(this.focusedVideo)?.querySelector<HTMLVideoElement>('video.video-player');
     if (!video) return;
     if (video.paused) { void video.play(); } else { video.pause(); }
-  }
-
-  logout(): void {
-    const dialogRef = this.dialog.open(ConfirmEndStreamDialog, {
-      panelClass: 'spotlight-panel',
-      data: {
-        title: 'Log Out',
-        body: 'Are you sure you want to log out?',
-        confirmBtnText: 'Log Out',
-        cancelBtnText: 'Cancel',
-      },
-    });
-
-    dialogRef.afterClosed().pipe(first()).subscribe((confirmed) => {
-      if (!confirmed) return;
-      this.deviceAuth.logout();
-      this.router.navigate(['/']);
-    });
   }
 
   onFileSelected(event: Event) {
@@ -529,6 +509,11 @@ export class ProfileComponent implements OnInit, OnDestroy {
       // Your own video: A (or a click) is "More" - who can watch. Y plays.
       this.focusedVideo = item;
       this.openVisibility(item);
+      return;
+    }
+    if (item.locked) {
+      const who = this.ownerName || 'this creator';
+      this.snack.open(`Subscribers only. Subscribe to ${who} in the skriin app to watch.`, 'Dismiss', { duration: 5000 });
       return;
     }
     const tile = event.currentTarget as HTMLElement;

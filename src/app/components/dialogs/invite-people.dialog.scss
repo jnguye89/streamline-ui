@@ -1,0 +1,164 @@
+// Invite people, from the live screen (handoff: live > Invite people).
+// The "Anyone else" QR column is not built yet, so the list stands alone.
+
+.inv {
+  box-sizing: border-box;
+  width: min(760px, 92vw);
+  max-height: 84vh;
+  display: flex;
+  flex-direction: column;
+  padding: 30px 32px 22px;
+  border: 2px solid #2e2e33;
+  border-radius: 28px;
+  background: #19191c;
+  color: #fff;
+  font-family: Inter, system-ui, sans-serif;
+}
+
+.inv-title {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.inv-sub {
+  margin: 6px 0 20px;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.inv-note {
+  margin: 0 0 14px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.inv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+  // Room for the focus ring on the first and last rows.
+  padding: 6px;
+  margin: -6px;
+}
+
+.inv-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px 12px 18px;
+  border: 0;
+  border-radius: 14px;
+  background: #26262a;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  // !important: beats the app-wide faint .gamepad-focused ring.
+  &:focus-visible,
+  &.gamepad-focused {
+    outline: none;
+    box-shadow: 0 0 0 4px #fff !important;
+    // The app-wide focus grows items; inside the scrolling list that clips.
+    transform: none !important;
+  }
+
+  &--asked .inv-pill {
+    background: #4f46e5;
+  }
+}
+
+.inv-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  overflow: hidden;
+  border-radius: 50%;
+  font-size: 18px;
+  font-weight: 600;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+.inv-who {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.inv-name {
+  overflow: hidden;
+  font-size: 21px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inv-presence {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 15px;
+}
+
+.inv-pill {
+  flex: none;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: #3a3a40;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.inv-error {
+  margin: 14px 0 0;
+  color: #ffb4ab;
+}
+
+.inv-keys {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  margin-top: 20px;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 18px;
+}
+
+.inv-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+
+  &--btn {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+}
+
+.inv-cap {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 2px solid rgba(255, 255, 255, 0.82);
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 700;
+}

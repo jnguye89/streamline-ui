@@ -19,4 +19,7 @@ export interface Video {
     buyPriceCents?: number | null;
     // Seconds, when the API knows the length (null until it's been read).
     durationSeconds?: number | null;
+    // A Subscribers video you don't subscribe to: listed, but videoPath is empty and there's
+    // no processedPath, so there's nothing to play.
+    locked?: boolean;
 }

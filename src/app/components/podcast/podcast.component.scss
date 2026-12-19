@@ -222,3 +222,57 @@
   border-radius: 6px !important;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
 }
+
+/* ── Recording (handoff: podcast recording) ── */
+.cam-chip--center {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.rec-chip {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.rec-dot {
+  width: 0.55em;
+  height: 0.55em;
+  border-radius: 50%;
+  background: #ec1c5a;
+  animation: rec-blink 1.2s steps(1) infinite;
+}
+
+@keyframes rec-blink {
+  50% { opacity: 0.25; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rec-dot { animation: none; }
+}
+
+// Red corners round the picture while recording.
+.rec-corner {
+  position: fixed;
+  z-index: 2;
+  width: tv-camera.cam-px(64);
+  height: tv-camera.cam-px(64);
+  border: 0 solid #ec1c5a;
+  pointer-events: none;
+
+  &--tl { top: calc(var(--app-bar-height, 56px) + #{tv-camera.cam-px(90)}); left: tv-camera.cam-px(56); border-width: 3px 0 0 3px; border-top-left-radius: 8px; }
+  &--tr { top: calc(var(--app-bar-height, 56px) + #{tv-camera.cam-px(90)}); right: tv-camera.cam-px(56); border-width: 3px 3px 0 0; border-top-right-radius: 8px; }
+  &--bl { bottom: tv-camera.cam-px(150); left: tv-camera.cam-px(56); border-width: 0 0 3px 3px; border-bottom-left-radius: 8px; }
+  &--br { bottom: tv-camera.cam-px(150); right: tv-camera.cam-px(56); border-width: 0 3px 3px 0; border-bottom-right-radius: 8px; }
+}
+
+.rec-stop {
+  width: 0.75em;
+  height: 0.75em;
+  border-radius: 3px;
+  background: #ec1c5a;
+}
+
+// W ⇄ S, greyed out: there is no screen to swap with yet.
+.cam-swap--off {
+  color: rgba(255, 255, 255, 0.4);
+}
