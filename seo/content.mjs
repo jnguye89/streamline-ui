@@ -6,7 +6,7 @@
 
 export const SITE = {
   origin: 'https://skriin.com',
-  name: 'skriin ai tv',
+  name: 'skriin ai TV',
   store: 'https://skriin.tv/',
   email: 'him@skriin.com',
   phone: '+1 (650) 509-7773',
@@ -23,7 +23,7 @@ export const HUBS = [
   {
     slug: 'features',
     updated: UPDATED,
-    title: 'How skriin works: the two-way TV box | skriin ai tv',
+    title: 'How skriin works: the two-way TV box | skriin ai TV',
     description:
       'skriin is a small box with a camera and a controller that turns any HDMI TV into a two-way TV. Watch, go live, podcast and talk to your TV from the couch.',
     h1: 'How skriin works',
@@ -54,7 +54,7 @@ export const HUBS = [
         h2: "What's in the box",
         body: `
 <ul>
-  <li>The skriin ai tv box</li>
+  <li>The skriin ai TV box</li>
   <li>The camera, with a privacy shutter, that clips onto your TV</li>
   <li>The controller and its USB receiver</li>
   <li>A short remote with batteries</li>
@@ -64,7 +64,7 @@ export const HUBS = [
       },
       {
         h2: 'Start free on your phone',
-        body: `<p>No box yet? Watch at <a href="/">skriin.com</a> in any browser, or get the free skriin ai tv app on your iPhone and go live tonight. When you add the box later, it's the same account and the same channel. <a href="/guides/go-live-from-your-iphone">How to go live from your iPhone</a>.</p>`,
+        body: `<p>No box yet? Watch at <a href="/">skriin.com</a> in any browser, or get the free skriin ai TV app on your iPhone and go live tonight. When you add the box later, it's the same account and the same channel. <a href="/guides/go-live-from-your-iphone">How to go live from your iPhone</a>.</p>`,
       },
     ],
     faq: [
@@ -81,7 +81,7 @@ export const GUIDES = [
   {
     slug: 'go-live-from-your-tv',
     updated: UPDATED,
-    title: 'How to go live from your TV (no PC needed) | skriin ai tv',
+    title: 'How to go live from your TV (no PC needed) | skriin ai TV',
     description:
       'Go live from your living room with one button: a camera on your TV, a controller in your hand and no streaming PC, capture software or encoder settings.',
     h1: 'How to go live from your TV',
@@ -94,7 +94,7 @@ export const GUIDES = [
 <ul>
   <li>A TV with an HDMI port (smart or not)</li>
   <li>Wi-Fi or an Ethernet cable near the TV</li>
-  <li>A skriin ai tv box, which comes with the camera and the controller</li>
+  <li>A skriin ai TV box, which comes with the camera and the controller</li>
 </ul>
 <p>There is no streaming PC to buy, no capture software to install and no bitrate or encoder settings to learn.</p>`,
       },
@@ -121,7 +121,7 @@ export const GUIDES = [
     ],
     faq: [
       { q: 'Do I need a computer to livestream from my TV?', a: 'Not with skriin. The box, the camera and the controller handle the whole stream, so there is no PC or streaming software involved.' },
-      { q: 'Can I try it before buying the box?', a: 'Yes. The free skriin ai tv iPhone app goes live from your phone on the same account and channel you would later use on your TV.' },
+      { q: 'Can I try it before buying the box?', a: 'Yes. The free skriin ai TV iPhone app goes live from your phone on the same account and channel you would later use on your TV.' },
       { q: 'Does it work with an older TV that is not a smart TV?', a: 'Yes, as long as it has an HDMI port. skriin brings its own home screen.' },
     ],
     related: ['simulcast-to-youtube-twitch-and-kick', 'go-live-from-your-iphone', 'livestream-a-yoga-class-from-home'],
@@ -160,7 +160,7 @@ export const GUIDES = [
     faq: [
       { q: 'Which platforms can I simulcast to?', a: 'skriin, YouTube, Twitch and Kick, at the same time.' },
       { q: 'Do I need restreaming software or a relay service?', a: 'No. You connect your channels once from your phone, and skriin sends the stream to each platform you turn on.' },
-      { q: 'Can I simulcast from my phone?', a: 'Yes. The free skriin ai tv iPhone app can go live and restream too, on the same account you use on your TV.' },
+      { q: 'Can I simulcast from my phone?', a: 'Yes. The free skriin ai TV iPhone app can go live and restream too, on the same account you use on your TV.' },
     ],
     related: ['go-live-from-your-tv', 'stream-console-games-without-a-pc', 'go-live-from-your-iphone'],
   },
@@ -301,7 +301,7 @@ export const GUIDES = [
   {
     slug: 'stream-console-games-without-a-pc',
     updated: UPDATED,
-    title: 'How to stream console games without a PC | skriin ai tv',
+    title: 'How to stream console games without a PC | skriin ai TV',
     description:
       'Stream your PlayStation, Xbox or Switch gameplay with your face on camera to Twitch, YouTube and Kick at once. Built-in capture card, no streaming PC.',
     h1: 'How to stream console games without a PC',
@@ -312,7 +312,7 @@ export const GUIDES = [
         h2: 'What you need',
         body: `
 <ul>
-  <li>The capture card version of the skriin ai tv box, which has two HDMI inputs (up to 4K at 60 fps)</li>
+  <li>The capture card version of the skriin ai TV box, which has two HDMI inputs (up to 4K at 60 fps)</li>
   <li>Your console: anything with HDMI out</li>
   <li>A TV with HDMI</li>
 </ul>
@@ -385,17 +385,17 @@ export const GUIDES = [
   {
     slug: 'go-live-from-your-iphone',
     updated: UPDATED,
-    title: 'How to go live from your iPhone for free | skriin ai tv',
+    title: 'How to go live from your iPhone for free | skriin ai TV',
     description:
-      "Go live from your iPhone with the free skriin ai tv app: stream with your phone's camera and mic, simulcast to YouTube, Twitch and Kick, and move to your TV later.",
+      "Go live from your iPhone with the free skriin ai TV app: stream with your phone's camera and mic, simulcast to YouTube, Twitch and Kick, and move to your TV later.",
     h1: 'How to go live from your iPhone',
     lede:
-      "You don't need any gear to start a live channel. Your iPhone already has a good camera and microphone, and the free skriin ai tv app turns it into a live studio that can reach skriin, YouTube, Twitch and Kick at the same time.",
+      "You don't need any gear to start a live channel. Your iPhone already has a good camera and microphone, and the free skriin ai TV app turns it into a live studio that can reach skriin, YouTube, Twitch and Kick at the same time.",
     sections: [
       {
         h2: 'Go live in a minute',
         steps: [
-          'Get the free skriin ai tv app on your iPhone and sign in.',
+          'Get the free skriin ai TV app on your iPhone and sign in.',
           'Optionally, connect your YouTube, Twitch and Kick channels so you can simulcast.',
           "Tap Go live. You're streaming with your phone's camera and mic.",
         ],
@@ -423,9 +423,9 @@ export const GUIDES = [
   {
     slug: 'talk-to-your-tv',
     updated: UPDATED,
-    title: 'Talk to your TV out loud and it talks back | skriin ai tv',
+    title: 'Talk to your TV out loud and it talks back | skriin ai TV',
     description:
-      'Yap is the voice AI on skriin ai tv. Press Start and ask anything out loud, and your TV answers back. No typing, no remote menus.',
+      'Yap is the voice AI on skriin ai TV. Press Start and ask anything out loud, and your TV answers back. No typing, no remote menus.',
     h1: 'Talk to your TV, and it talks back',
     lede:
       "Typing on a TV with a remote is miserable, and voice remotes mostly just search. Yap is different: it's a conversation. Press Start, ask anything out loud, and your TV answers in its own voice.",
@@ -474,7 +474,7 @@ export const GUIDES = [
         body: `
 <ul>
   <li><strong>In any browser.</strong> Open <a href="/">skriin.com</a>. No account needed to start watching.</li>
-  <li><strong>On your phone.</strong> With the free skriin ai tv iPhone app.</li>
+  <li><strong>On your phone.</strong> With the free skriin ai TV iPhone app.</li>
   <li><strong>On your TV.</strong> With the skriin box, run from the controller.</li>
 </ul>`,
       },

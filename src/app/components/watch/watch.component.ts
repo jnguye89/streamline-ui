@@ -875,7 +875,7 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
     const item = this.currentItem as { title?: string };
     const name = item.title && item.title !== 'Video' ? item.title : 'Video';
     this.seo.setTags({
-      title: `${name} | skriin ai tv`,
+      title: `${name} | skriin ai TV`,
       description: `Watch ${name === 'Video' ? 'this video' : `"${name}"`} on skriin, free on your TV, your phone or any browser.`,
       canonicalPath: `/watch/${id}`,
     });
