@@ -1,10 +1,12 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { of, throwError } from 'rxjs';
+import { MyChannel } from '../../models/channel.model';
 import { Video } from '../../models/video.model';
 import { GamepadNavigationService } from '../../services/gamepad-navigation.service';
 import { VideoService } from '../../services/video.service';
-import { VisibilityDialog } from './visibility.dialog';
+import { ChannelService } from '../../services/channel.service';
+import { VisibilityDialog, VisibilityDialogData } from './visibility.dialog';
 
 describe('VisibilityDialog', () => {
   let fixture: ComponentFixture<VisibilityDialog>;
@@ -13,17 +15,24 @@ describe('VisibilityDialog', () => {
   let videos: jasmine.SpyObj<VideoService>;
   let ref: jasmine.SpyObj<MatDialogRef<VisibilityDialog, 'delete'>>;
 
-  function open(extra: Partial<Video> = {}, prices = false) {
+  let channels: jasmine.SpyObj<ChannelService>;
+
+  function open(extra: Partial<Video> = {}, prices = false, replay?: VisibilityDialogData['replay']) {
+    channels = jasmine.createSpyObj<ChannelService>('ChannelService', ['getMine', 'update']);
+    channels.getMine.and.returnValue(of({ videoIds: [1], subscribersOnly: false } as unknown as MyChannel));
+    channels.update.and.callFake((change) => of({ subscribersOnly: false, ...change } as unknown as MyChannel));
     video = { id: 7, user: 'me', videoPath: 'a', processedPath: '', visibility: 'free', ...extra };
-    videos = jasmine.createSpyObj<VideoService>('VideoService', ['setVisibility']);
+    videos = jasmine.createSpyObj<VideoService>('VideoService', ['setVisibility', 'getVideoById', 'enhance']);
     videos.setVisibility.and.callFake((id, change) => of({ id, ...change }));
+    videos.enhance.and.returnValue(of({ enhancement: 'waiting' as const }));
     ref = jasmine.createSpyObj<MatDialogRef<VisibilityDialog, 'delete'>>('MatDialogRef', ['close']);
     TestBed.configureTestingModule({
       imports: [VisibilityDialog],
       providers: [
         { provide: VideoService, useValue: videos },
         { provide: MatDialogRef, useValue: ref },
-        { provide: MAT_DIALOG_DATA, useValue: { video, prices } },
+        { provide: MAT_DIALOG_DATA, useValue: { video, prices, replay } },
+        { provide: ChannelService, useValue: channels },
         {
           provide: GamepadNavigationService,
           useValue: jasmine.createSpyObj('GamepadNavigationService', [
@@ -129,5 +138,137 @@ describe('VisibilityDialog', () => {
     expect(video.visibility).toBe('free');
     expect(ref.close).not.toHaveBeenCalled();
     expect(root().querySelector('.who-error')?.textContent).toContain('Couldn’t save');
+  });
+
+  it('X puts it on your channel, and takes it off again', () => {
+    open();
+    dialog.onMetadata(62);
+    dialog.toggleChannel();
+    expect(channels.update).toHaveBeenCalledOnceWith({ videoIds: [1, 7], durations: { 7: 62 } });
+    fixture.detectChanges();
+    expect(root().textContent).toContain('Take off my channel');
+    dialog.toggleChannel();
+    expect(channels.update.calls.mostRecent().args[0].videoIds).toEqual([1]);
+  });
+
+  it('says why a private video can’t go on your channel', () => {
+    open({ visibility: 'private' });
+    dialog.toggleChannel();
+    expect(channels.update).not.toHaveBeenCalled();
+    expect(dialog.error).toContain('Private videos');
+  });
+
+  describe('enhancing', () => {
+    const button = () => root().querySelector<HTMLElement>('.who-enhance');
+
+    it('is offered on any video that can be, not just a replay', () => {
+      open();
+      expect(button()).toBeNull();
+      TestBed.resetTestingModule();
+      open({ enhancement: 'none' });
+      expect(button()!.textContent).toContain('Enhance video');
+    });
+
+    it('starts once, then follows along until it is done', fakeAsync(() => {
+      open({ enhancement: 'none' });
+      button()!.click();
+      button()!.click();
+      fixture.detectChanges();
+      expect(videos.enhance).toHaveBeenCalledOnceWith(7);
+      expect(button()!.textContent).toContain('Waiting');
+      expect(button()!.getAttribute('aria-disabled')).toBe('true');
+
+      // Same file, new link: leave what's playing alone.
+      videos.getVideoById.and.returnValue(of({ ...video, videoPath: 'data:,new', enhancement: 'running' }));
+      tick(5000);
+      fixture.detectChanges();
+      expect(button()!.textContent).toContain('Enhancing');
+      expect(video.videoPath).toBe('a');
+
+      videos.getVideoById.and.returnValue(of({ ...video, processedPath: 'data:,b', enhancement: 'done' }));
+      tick(5000);
+      fixture.detectChanges();
+      expect(button()!.textContent).toContain('Enhanced');
+      expect(root().querySelector('video')!.getAttribute('src')).toBe('data:,b#t=0.1');
+      tick(20_000);
+      expect(videos.getVideoById).toHaveBeenCalledTimes(2);
+    }));
+
+    it('can be tried again after it failed', () => {
+      open({ enhancement: 'failed' });
+      expect(button()!.textContent).toContain('Try again');
+      button()!.click();
+      expect(videos.enhance).toHaveBeenCalledTimes(1);
+      fixture.destroy();
+    });
+
+    it('says so when it could not start', () => {
+      open({ enhancement: 'none' });
+      videos.enhance.and.returnValue(throwError(() => new Error('offline')));
+      button()!.click();
+      expect(dialog.error).toContain('Couldn’t start');
+      expect(dialog.canEnhance).toBeTrue();
+    });
+  });
+
+  describe('right after a live or podcast', () => {
+    const heading = () => root().querySelector('h2')?.textContent;
+
+    it('asks who can watch the replay', () => {
+      open({ viewCount: 0 }, false, { kind: 'live' });
+      dialog.onMetadata(23 * 60);
+      fixture.detectChanges();
+      expect(heading()).toBe('Saved as Free. Who can watch the replay?');
+      expect(root().querySelector('.who-head p')!.textContent!.replace(/\s+/g, ' ').trim())
+        .toBe('Saved live · 23 m · Just now · 0 views');
+    });
+
+    it('stays open after picking a type; the picked one closes', () => {
+      open({ visibility: 'private' }, false, { kind: 'podcast' });
+      dialog.choose('subscribers');
+      fixture.detectChanges();
+      expect(heading()).toBe('Saved as Subscribers. Who can watch the replay?');
+      expect(ref.close).not.toHaveBeenCalled();
+      dialog.choose('subscribers');
+      expect(ref.close).toHaveBeenCalledOnceWith();
+      expect(videos.setVisibility).toHaveBeenCalledTimes(1);
+    });
+
+    it('can be answered while it is still saving, and shows the video once it is there', fakeAsync(() => {
+      open({ savingSince: '2026-12-01T00:00:00Z', videoPath: '', visibility: 'private', enhancement: 'none' }, false, { kind: 'live' });
+      expect(root().querySelector('.who-head p')!.textContent).toContain('Still saving');
+      expect(root().querySelector('video')!.hasAttribute('src')).toBeFalse();
+      dialog.play();
+      expect(dialog.error).toContain('Still saving');
+
+      dialog.choose('subscribers');
+      dialog.enhance();
+      expect(dialog.enhanceLabel).toContain('once it’s saved');
+
+      // The file arrives; an answer given meanwhile stays.
+      videos.getVideoById.and.returnValue(of({ ...video, visibility: 'private', videoPath: 'data:,', savingSince: null, enhancement: 'done' }));
+      tick(5000);
+      fixture.detectChanges();
+      expect(root().querySelector('video')!.getAttribute('src')).toBe('data:,#t=0.1');
+      expect(root().querySelector('.who-saving')).toBeNull();
+      expect(video.visibility).toBe('subscribers');
+      expect(dialog.error).toBeNull();
+      tick(20_000);
+      expect(videos.getVideoById).toHaveBeenCalledTimes(1);
+      fixture.destroy();
+    }));
+
+    it('stops looking once closed', fakeAsync(() => {
+      open({ savingSince: '2026-12-01T00:00:00Z', videoPath: '' }, false, { kind: 'live' });
+      fixture.destroy();
+      tick(20_000);
+      expect(videos.getVideoById).not.toHaveBeenCalled();
+    }));
+
+    it('closing changes nothing', () => {
+      open({ visibility: 'private' }, false, { kind: 'podcast' });
+      dialog.back();
+      expect(videos.setVisibility).not.toHaveBeenCalled();
+    });
   });
 });

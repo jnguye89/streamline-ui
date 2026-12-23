@@ -7,6 +7,8 @@ import { firstValueFrom, take } from 'rxjs';
 
 @Injectable({ providedIn: 'root' })
 export class CallOrchestratorService {
+    private signedIn?: { uid: number; done: Promise<void> };
+
     constructor(
         private tokenApi: AgoraService,
         private rtm: RtmService,
@@ -16,7 +18,20 @@ export class CallOrchestratorService {
     /**
      * User signs in → get tokens and log into RTM for presence/invites
      */
-    async initForUser(uid: number) {
+    initForUser(uid: number): Promise<void> {
+        const done = this.signIn(uid);
+        const entry = { uid, done };
+        this.signedIn = entry;
+        done.catch(() => { if (this.signedIn === entry) this.signedIn = undefined; });
+        return done;
+    }
+
+    /** Signs in to presence and invites unless that is done, or on its way, already. */
+    ensureSignedIn(uid: number): Promise<void> {
+        return this.signedIn?.uid === uid ? this.signedIn.done : this.initForUser(uid);
+    }
+
+    private async signIn(uid: number): Promise<void> {
         console.log('CallOrchestrator: init for user ', uid);
         // Use a dummy channel for token minting or mint RTM-only token endpoint
         const channel = 'presence';

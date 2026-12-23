@@ -210,6 +210,37 @@ describe('GamepadNavigationService', () => {
     pageButton.remove();
   });
 
+  it("keeps left/right inside a data-gamepad-line, while B still runs the page's own back action", () => {
+    const line = document.createElement('div');
+    line.setAttribute('data-gamepad-line', '');
+    const [goLive, call, micAbove] = [0, 1, 2].map(() => document.createElement('button'));
+    line.append(goLive, call);
+    document.body.append(line, micAbove);
+    const at = (el: HTMLElement, left: number, top: number) =>
+      spyOn(el, 'getBoundingClientRect').and.returnValue({ left, top, width: 40, height: 20 } as DOMRect);
+    at(goLive, 100, 100);
+    at(call, 500, 100);
+    at(micAbove, 130, 60);
+    [goLive, call, micAbove].forEach((el) => service.register(el));
+
+    const controls = service as unknown as {
+      currentEl: HTMLElement | null;
+      moveFocus(direction: string): void;
+      goBack(): void;
+    };
+    controls.currentEl = goLive;
+    controls.moveFocus('right');
+    expect(controls.currentEl).toBe(call);
+
+    const backAction = jasmine.createSpy('backAction').and.returnValue(true);
+    service.setBackAction(backAction);
+    controls.goBack();
+    expect(backAction).toHaveBeenCalledTimes(1);
+
+    line.remove();
+    micAbove.remove();
+  });
+
   it('falls back to scrolling rather than leaving a row when nothing further right is in that row', () => {
     const row = document.createElement('div');
     row.setAttribute('data-gamepad-row', 'top');

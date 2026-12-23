@@ -1,65 +1,46 @@
 import { CommonModule } from "@angular/common";
 import { AfterViewInit, Component, ElementRef, inject, OnDestroy, OnInit, ViewChild, ViewEncapsulation } from "@angular/core";
-import { FormControl, FormsModule, ReactiveFormsModule } from "@angular/forms";
 import { CallOrchestratorService } from "../../services/agora/call-orchestrator.service";
 import { RtmService } from "../../services/agora/rtm.service";
-import { combineLatest, concatMap, filter, firstValueFrom, map, Observable, of, startWith, Subject, take, takeUntil } from "rxjs";
-import { ActivatedRoute, Router } from "@angular/router";
-import { Auth0User } from "../../models/auth0-user.model";
+import { concatMap, filter, firstValueFrom, Observable, of, Subject, take, takeUntil } from "rxjs";
+import { Router } from "@angular/router";
 import { UserService } from "../../services/user.service";
 import { AgoraService } from "../../services/agora/agora.service";
 import { RtcService } from "../../services/agora/rtc.service";
 import { MatDialog } from "@angular/material/dialog";
 import { AcceptCallModal } from "./../calls/accept-call.components";
 import { MatButtonModule } from "@angular/material/button";
-import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatSnackBar } from "@angular/material/snack-bar";
 import { RecordingSocketService } from "../../services/socket/recording.service";
-import { MatIconModule } from "@angular/material/icon";
 import { StreamService } from "../../services/stream.service";
 import { DeviceAuthService, DeviceUser } from "../../services/device-auth.service";
 import { GamepadFocusableDirective } from "../../directives/gamepad-focusable.directive";
-import { TextKeyboardDialogComponent, TextKeyboardSuggestion } from "../search/text-keyboard-dialog.component";
 import { GamepadNavigationService } from "../../services/gamepad-navigation.service";
+import { wasPressed } from "../../models/pressed-navigation";
+import { ReplayService } from "../../services/replay.service";
 import { InvitePeopleDialog } from "../dialogs/invite-people.dialog";
 
-/** Podcasts are saved Private; you publish them from your profile. */
+/** Podcasts are saved Private; you're asked who can watch once one ends. */
 const PODCAST_VISIBILITY = { visibility: 'private' as const, rentPriceCents: null, buyPriceCents: null };
 
 @Component({
   selector: "app-podcast",
   standalone: true,
   encapsulation: ViewEncapsulation.None,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, MatButtonModule, MatSlideToggleModule,
-    MatIconModule, GamepadFocusableDirective],
+  imports: [CommonModule, MatButtonModule, GamepadFocusableDirective],
   templateUrl: "./podcast.component.html",
   styleUrl: "./podcast.component.scss",
 })
 export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
   private dialog = inject(MatDialog);
+  private replay = inject(ReplayService);
   private gamepadNavigation = inject(GamepadNavigationService);
   // Mic on/off for the local preview stream (LB, or the LB button in the bar).
   micMuted = false;
   private destroy$ = new Subject<void>();
   private userId: number | undefined;
-  sidebarCollapsed = false;
   isAuthenticated$ = this.deviceAuth.isAuthenticated$;
-  users$: Observable<Auth0User[]> = of();
-  // Live filter over users$ driven by the "Add person" search box - see
-  // openPeopleSearch()/searchControl below. Reassigned alongside users$
-  // itself in init()'s subscribe callback, for the same reason users$ is:
-  // it needs to be built from the real getUsers() stream, not the of()
-  // placeholder above (an already-completed empty observable would leave
-  // combineLatest() with nothing to combine, and it would never emit).
-  filteredUsers$: Observable<Auth0User[]> = of([]);
-  // Bound to the "Add person" search input and shared with
-  // TextKeyboardDialogComponent's on-screen keyboard - see
-  // openPeopleSearch(). Typing on that keyboard updates this control
-  // directly, which filteredUsers$ above reacts to live.
-  searchControl = new FormControl('');
   user$: Observable<DeviceUser | null> = of();
-  isVideo = true;
-  isPodcast = false;
   isRecording = false;
   isStarting = false;
   isStopping = false;
@@ -71,9 +52,11 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
   private recTimer: ReturnType<typeof setInterval> | undefined;
   private meterFrame: number | undefined;
   private audioContext: AudioContext | undefined;
-  isLive = false;
+  /** This recording's own channel; empty when not recording. Never a call's. */
   channelName = '';
-  token: string | undefined;
+  /** Pressed on the Live page: start recording as soon as the account is loaded. */
+  private startWhenReady = false;
+  private destroyed = false;
 
   constructor(
     private orchestrator: CallOrchestratorService,
@@ -84,15 +67,13 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
     private rtc: RtcService,
     private snack: MatSnackBar,
     private router: Router,
-    private route: ActivatedRoute,
     private streamservice: StreamService,
-    private socket: RecordingSocketService) { }
+    private socket: RecordingSocketService) {
+    this.startWhenReady = wasPressed(this.router, 'startRecording');
+  }
 
   @ViewChild('localPreview') localPreview!: ElementRef<HTMLVideoElement>;
   private localStream: MediaStream | null = null;
-
-  showUserPicker = false;
-  selected: Record<number, boolean> = {};
 
   async ngAfterViewInit() {
     try {
@@ -106,130 +87,8 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
-  toggleUserPicker() {
-    this.showUserPicker = !this.showUserPicker;
-    if (!this.showUserPicker) {
-      this.searchControl.setValue('');
-    }
-  }
-
-  closeUserPicker() {
-    this.showUserPicker = false;
-    this.searchControl.setValue('');
-  }
-
-  // Opens the same on-screen keyboard the top-nav search icon uses (see
-  // SearchDialogComponent), bound to this page's own searchControl instead
-  // of a user-search API call - so typing here just live-filters the
-  // already-loaded users$ list via filteredUsers$, no network round trip.
-  // The dialog's own backdrop fully blurs/darkens the user-picker list
-  // behind it, so filteredUsers$ updating live isn't visible to the user
-  // while the dialog is open - suggestions$ mirrors those same matches
-  // into a results list inside the dialog itself (same as global search),
-  // and tapping/activating one toggles that person's selection via the
-  // existing toggleSelection(), same as tapping their row in the list.
-  openPeopleSearch() {
-    this.dialog.open(TextKeyboardDialogComponent, {
-      width: '560px',
-      maxWidth: '95vw',
-      maxHeight: '90vh',
-      position: { top: '6%' },
-      panelClass: 'spotlight-panel',
-      backdropClass: 'spotlight-backdrop',
-      autoFocus: false,
-      data: {
-        control: this.searchControl,
-        placeholder: 'Search users…',
-        // Empty (not "everyone") until the user actually types something -
-        // filteredUsers$ itself returns the full list for an empty term
-        // (that's the right behavior for the page's own list behind the
-        // dialog), but that would make results non-empty from the moment
-        // the dialog opens. TextKeyboardDialogComponent's keyboard<->results
-        // mode switch only triggers at the keyboard's boundary rows when
-        // results.length > 0, so a non-empty list from frame one traps the
-        // very first up/down press into results mode before the user has
-        // typed anything - "moving around with the joystick" (grid
-        // navigation) would stop working immediately. Gating on the raw
-        // search term here (not just filteredUsers$'s output) keeps this
-        // matching SearchDialogComponent's own contract: no query, no
-        // results, full keyboard-grid navigation until you start typing.
-        suggestions$: combineLatest([
-          this.filteredUsers$,
-          this.user$,
-          this.searchControl.valueChanges.pipe(startWith(this.searchControl.value)),
-        ]).pipe(
-          map(([users, me, term]) => {
-            if (!(term ?? '').trim()) return [];
-            return users
-              .filter(u => u.auth0UserId !== me?.sub)
-              .slice(0, 8)
-              .map(u => ({ id: u.agoraUserId, label: u.username }));
-          })
-        ),
-        onSelectSuggestion: (item: TextKeyboardSuggestion) => this.toggleSelection(item.id as number),
-        isSuggestionSelected: (item: TextKeyboardSuggestion) => !!this.selected[item.id as number],
-      },
-    });
-  }
-
-  online(uid: number) {
-    return this.rtm.onlineMap$.value.get(`${uid}`) === 'online';
-  }
-
-  get selectedCount() {
-    return Object.values(this.selected).filter(v => v).length;
-  }
-
   get isConnected() {
     return this.rtc.isConnected();
-  }
-
-  onSidebarEnter() {
-    this.sidebarCollapsed = false;
-  }
-
-  onSidebarLeave() {
-    this.sidebarCollapsed = true;
-  }
-
-  toggleSidebar() {
-    this.sidebarCollapsed = !this.sidebarCollapsed;
-  }
-
-  canSelect(id: number): boolean {
-    const isSelected = this.selected[id];
-    return isSelected || this.selectedCount < 4;
-  }
-
-  toggleSelection(id: number) {
-    if (this.canSelect(id)) {
-      this.selected[id] = !this.selected[id];
-    }
-  }
-
-  async callSelected() {
-    const users = await firstValueFrom(this.users$);
-
-    const invitees = (users ?? [])
-      .filter(u => !!this.selected?.[u.agoraUserId])
-      .map(u => u.agoraUserId);
-
-    if (invitees.length === 0 || !this.userId) return;
-
-    try {
-      this.channelName = `${this.isPodcast ? 'podcast' : 'call'}_${crypto.randomUUID()}`;
-      console.log('call selected: ', this.channelName);
-      await this.socket.connect();
-      await this.orchestrator.startCall(this.userId, invitees, this.channelName, this.isVideo ? 'video' : 'audio');
-      await firstValueFrom(this.streamservice.ensureReady(this.channelName));
-    } catch (e) {
-      console.error('startCall failed', e);
-    }
-  }
-
-  async hangup() {
-    await this.stopRecording();
-    await this.orchestrator.hangup();
   }
 
   icon(name: string): string {
@@ -240,18 +99,24 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
     void this.router.navigate([path]);
   }
 
+  /** Calls happen on the Live page: go there and pick someone. */
+  openCall(): void {
+    void this.router.navigate(['/stream'], { state: { call: true } });
+  }
+
   toggleMic(): void {
     this.micMuted = !this.micMuted;
     this.localStream?.getAudioTracks().forEach(track => track.enabled = !this.micMuted);
+    // The recording has its own mic track.
+    void this.rtc.toggleMic(this.micMuted);
   }
 
   /** The page's controller buttons; dialogs take them over and give them back. */
   private claimGamepad(): void {
     this.gamepadNavigation.setAuxButtonActions({ lb: () => this.toggleMic() });
-    // B: close the people picker first; while recording, nothing (Stop and
-    // save is its own action); otherwise back to your profile.
+    // B: while recording, nothing (Stop and save is its own action);
+    // otherwise back to your profile.
     this.gamepadNavigation.setBackAction(() => {
-      if (this.showUserPicker) { this.closeUserPicker(); return true; }
       if (this.isRecording || this.isStarting) return false;
       void this.router.navigate(['/profile']);
       return true;
@@ -292,6 +157,8 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
     });
 
     this.socket.recordingStopped$.pipe(takeUntil(this.destroy$)).subscribe(() => {
+      // Stop and save has its own screen.
+      if (this.isStopping) return;
       this.setRecording(false);
       this.snack.open('Recording has stopped!', 'Dismiss', {
         duration: 10000,
@@ -304,26 +171,42 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   /**
-   * Podcast: record now. On your own, this first opens a channel just for
-   * the recording (a call already has one); people can be invited into it.
+   * Podcast: record now, in a channel of its own that people can be invited
+   * into. It is never live. A call it interrupts is left first, never recorded.
    */
   async startRecording() {
-    if (this.isRecording || this.isStarting) return;
+    if (this.isRecording || this.isStarting || this.isStopping) return;
     this.isStarting = true;
+    const channel = `podcast_${crypto.randomUUID()}`;
     try {
-      if (!this.channelName) {
-        if (!this.userId) throw new Error('Your account is still loading.');
-        this.channelName = `podcast_${crypto.randomUUID()}`;
-        await this.socket.connect();
-        await this.orchestrator.startCall(this.userId, [], this.channelName, 'video');
-        await firstValueFrom(this.streamservice.ensureReady(this.channelName));
+      if (!this.userId) throw new Error('Your account is still loading.');
+      if (this.isConnected) await this.orchestrator.hangup();
+      this.channelName = channel;
+      await this.socket.connect();
+      await firstValueFrom(this.streamservice.ensureReady(channel));
+      if (this.destroyed) return;
+      await this.orchestrator.startCall(this.userId, [], channel, 'video');
+      if (this.destroyed) {
+        await this.orchestrator.hangup();
+        return;
       }
-      this.socket.startRecording(this.channelName);
-      await this.streamservice.start(this.channelName, undefined, false, [], PODCAST_VISIBILITY);
+      await this.rtc.toggleMic(this.micMuted);
+      await this.streamservice.start(channel, undefined, false, [], PODCAST_VISIBILITY);
+      if (this.destroyed) {
+        // Left the page while it was starting: don't keep recording.
+        await this.streamservice.stop(channel);
+        await this.orchestrator.hangup();
+        return;
+      }
+      this.socket.startRecording(channel);
       this.setRecording(true);
     } catch (e) {
       console.error('startRecording failed', e);
-      this.snack.open("Couldn't start recording. Try again.", 'Dismiss', { duration: 6000, verticalPosition: 'top' });
+      this.channelName = '';
+      await this.orchestrator.hangup().catch(() => undefined);
+      if (!this.destroyed) {
+        this.snack.open("Couldn't start recording. Try again.", 'Dismiss', { duration: 6000, verticalPosition: 'top' });
+      }
     } finally {
       this.isStarting = false;
     }
@@ -331,18 +214,26 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
 
   async stopRecording() {
     this.socket.stopRecording(this.channelName);
-    await this.streamservice.stop(this.channelName);
+    const saved = await this.streamservice.stop(this.channelName);
     this.setRecording(false);
-    this.isLive = false;
+    return saved;
   }
 
-  /** Stop and save: end the recording (it goes to your profile) and leave the channel. */
+  /** Stop and save: end the recording, leave the channel, then ask who can watch the replay. */
   async stopAndSave() {
     if (this.isStopping) return;
     this.isStopping = true;
     try {
-      await this.hangup();
+      const saved = await this.stopRecording();
+      // Saved by now, whatever leaving the channel does.
+      await this.orchestrator.hangup().catch(() => undefined);
       this.channelName = '';
+      await this.replay.ask(saved, 'podcast', () => !this.destroyed);
+      if (this.destroyed) return;
+      // It took the controller buttons and focus; take them back.
+      this.claimGamepad();
+      const here = document.querySelector<HTMLElement>('app-podcast .cam-action--here');
+      if (here) this.gamepadNavigation.requestFocus(here);
     } catch (e) {
       console.error('stopAndSave failed', e);
       this.snack.open("Couldn't stop the recording. Try again.", 'Dismiss', { duration: 6000, verticalPosition: 'top' });
@@ -392,18 +283,7 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
-  async toggleLive() {
-    if (this.isLive) {
-      await this.streamservice.stopLive(this.channelName);
-      this.isLive = false;
-    } else {
-      await this.streamservice.start(this.channelName, undefined, true);
-      this.isLive = true;
-    }
-  }
-
   init() {
-    this.isPodcast = this.route.snapshot.url.map(u => u.path).indexOf('podcast') != -1;
     this.user$ = this.deviceAuth.user$;
     this.user$.pipe(
       filter(r => !!r?.sub),
@@ -412,23 +292,18 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
       .subscribe(u => {
         this.userId = u.agoraUserId;
         this.orchestrator.initForUser(this.userId!);
-        this.users$ = this.userService.getUsers();
-        this.filteredUsers$ = combineLatest([
-          this.users$,
-          this.searchControl.valueChanges.pipe(startWith(this.searchControl.value)),
-        ]).pipe(
-          map(([users, term]) => {
-            const q = (term ?? '').trim().toLowerCase();
-            return q ? users.filter(u => u.username?.toLowerCase().includes(q)) : users;
-          })
-        );
+        if (this.startWhenReady) {
+          this.startWhenReady = false;
+          void this.startRecording();
+        }
       });
 
-    this.rtm.incomingInvite$.subscribe(async ({ from, channel, media }) => {
-      this.channelName = channel;
-      const accepted = await this.openIncomingModal(from, media);
+    this.rtm.incomingInvite$.pipe(takeUntil(this.destroy$)).subscribe(async ({ from, channel, media }) => {
+      // Joining would take you out of your own recording.
+      const busy = () => this.isRecording || this.isStarting || this.isStopping;
+      const accepted = !busy() && await this.openIncomingModal(from, media, channel);
 
-      if (accepted) {
+      if (accepted && !busy()) {
         await this.socket.connect();
         const { appId, rtcToken } = await firstValueFrom(
           this.tokenApi.createTokens(this.userId!, channel)
@@ -440,7 +315,7 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
       }
     });
 
-    this.rtm.callSignals$.subscribe(async sig => {
+    this.rtm.callSignals$.pipe(takeUntil(this.destroy$)).subscribe(async sig => {
       const user = await firstValueFrom(this.userService.getAgoraUser(sig.from));
       let message;
       if (sig.type === 'CALL_CANCEL') {
@@ -464,10 +339,10 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
     this.router.navigate(['/login'], { queryParams: { returnUrl: this.router.url } });
   }
 
-  async openIncomingModal(from: string, media: 'audio' | 'video'): Promise<boolean> {
+  async openIncomingModal(from: string, media: 'audio' | 'video', channel: string): Promise<boolean> {
     const user = await firstValueFrom(this.userService.getAgoraUser(from));
     const ref = this.dialog.open(AcceptCallModal, {
-      data: { from: user.username, media },
+      data: { from: user.username, media, channel },
       disableClose: false,
     });
 
@@ -476,6 +351,9 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
+    this.destroy$.next();
+    this.destroy$.complete();
     this.gamepadNavigation.clearAuxButtonActions();
     this.gamepadNavigation.setBackAction(null);
     this.localStream?.getTracks().forEach(t => t.stop());
@@ -490,9 +368,6 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
         await this.orchestrator.hangup();
       } catch (err) {
         console.error('Error during cleanup in ngOnDestroy', err);
-      } finally {
-        this.destroy$.next();
-        this.destroy$.complete();
       }
     })();
   }

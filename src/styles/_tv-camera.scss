@@ -68,6 +68,10 @@
       font-weight: 700;
     }
 
+    &--call { background: #2f8a47; }
+
+    &--center { left: 50%; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
+
     &--who { font-size: max(15px, #{cam-px(24)}); }
 
     &--right {
@@ -129,6 +133,8 @@
 
       .cam-ic { font-size: 1.1em; margin-right: cam-px(8); }
     }
+
+    &--center { justify-content: center; }
   }
 
   // R2 #4: a labelled row of choices.
@@ -408,12 +414,22 @@
       opacity: 0.55;
     }
 
+    // Not ready yet, but can be highlighted: dim it without dimming the ring.
+    &[aria-disabled="true"] {
+      cursor: default;
+
+      > * { opacity: 0.55; }
+    }
+
     // !important: beats the app-wide faint .gamepad-focused ring.
     &:focus-visible,
     &.gamepad-focused {
       outline: none;
       box-shadow: 0 0 0 4px #fff !important;
     }
+
+    // Stays pink when highlighted; the app-wide rule would grey it.
+    &--live.gamepad-focused { background: #ec1c5a !important; }
   }
 
   // The action pills while on air (live: Invite people, Ad breaks, Pause, End;
@@ -459,7 +475,7 @@
     &.gamepad-focused {
       outline: none;
       border-color: #fff;
-      background: #fff;
+      background: #fff !important;
       color: #111;
       box-shadow: 0 0 0 4px rgba(18, 18, 20, 0.9), 0 0 0 7px #fff !important;
       transform: none !important;

@@ -236,3 +236,75 @@
   }
 }
 
+
+// ── In a call (handoff: Call) ──
+.call-side {
+  position: fixed;
+  top: calc(var(--app-bar-height, 56px) + #{tv-camera.cam-px(8)});
+  right: tv-camera.cam-px(60);
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: tv-camera.cam-px(16);
+
+  .cam-chip {
+    position: static;
+    font-size: max(14px, #{tv-camera.cam-px(22)});
+  }
+}
+
+.call-avatar {
+  display: grid;
+  place-items: center;
+  width: 2em;
+  height: 2em;
+  overflow: hidden;
+  border-radius: 50%;
+
+  img { width: 100%; height: 100%; object-fit: cover; }
+}
+
+.call-status {
+  color: rgba(255, 255, 255, 0.72);
+
+  &--joined { color: #7fdc9a; }
+}
+
+.call-dot {
+  padding: 0.28em;
+  border-radius: 50%;
+  background: #5fd39a;
+
+  &--waiting { background: #f5c04a; }
+}
+
+.call-notice {
+  margin: 0;
+  padding: 8px;
+  border-radius: 99px;
+  background: #121214;
+  font-size: max(14px, #{tv-camera.cam-px(22)});
+}
+
+// The people on the call take this corner.
+.preview-stage--busy .fullscreen-action { display: none; }
+
+// Once someone joins, they share the screen with you.
+.preview-stage--call {
+  .primary-preview { width: 50%; }
+
+  .call-people {
+    position: absolute;
+    inset: 0 0 0 50%;
+    display: grid;
+    grid-auto-rows: 1fr;
+  }
+
+  // Added by RtcService, so without this component's scope.
+  ::ng-deep .remote-tile {
+    position: relative;
+    min-height: 0;
+    overflow: hidden;
+  }
+}

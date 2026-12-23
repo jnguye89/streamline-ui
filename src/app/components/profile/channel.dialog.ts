@@ -6,7 +6,7 @@ import { first } from 'rxjs';
 import { GamepadFocusableDirective } from '../../directives/gamepad-focusable.directive';
 import { GamepadNavigationService } from '../../services/gamepad-navigation.service';
 import { ChannelService } from '../../services/channel.service';
-import { Video } from '../../models/video.model';
+import { Video, videoSrc } from '../../models/video.model';
 import { VIDEO_VISIBILITY_OPTIONS } from '../../models/video-visibility.model';
 import {
   channelBlocker,
@@ -136,6 +136,8 @@ export class ChannelDialog implements OnInit, OnDestroy {
     const seconds = this.lengths[video.id];
     return seconds ? formatClock(seconds) : '–:––';
   }
+
+  readonly src = videoSrc;
 
   measure(video: Video, event: Event): void {
     const seconds = (event.target as HTMLVideoElement).duration;
