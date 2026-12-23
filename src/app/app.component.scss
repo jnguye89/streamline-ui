@@ -56,8 +56,8 @@
   justify-content: center;
 
   &:focus-visible {
-    outline: 2px solid var(--c-primary);
-    outline-offset: 2px;
+    outline: 3px solid #fff;
+    outline-offset: -3px; // these sit at the edge of the screen
   }
 }
 

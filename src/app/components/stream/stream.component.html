@@ -9,7 +9,6 @@
     aria-label="Selected stream input preview"
   ></video>
   <button
-    gamepadFocusable
     class="fullscreen-action"
     type="button"
     aria-label="Toggle preview fullscreen"
@@ -54,7 +53,6 @@
       {{ multistreamError }}
     </p>
     <button
-      gamepadFocusable
       mat-flat-button
       type="button"
       *ngIf="workflowError && !isReady"
@@ -64,7 +62,6 @@
       Retry setup
     </button>
     <button
-      gamepadFocusable
       mat-flat-button
       type="button"
       *ngIf="
@@ -106,7 +103,6 @@
       autocomplete="off"
     />
     <button
-      gamepadFocusable
       type="submit"
       class="chat-send"
       [disabled]="!chatText.trim()"
@@ -150,7 +146,7 @@
       <div class="cam-row" *ngIf="showWhen">
         <span class="cam-row__label">When</span>
         <div class="cam-row__opts">
-          <button gamepadFocusable type="button" class="cam-opt cam-opt--on" aria-pressed="true">Now</button>
+          <button type="button" class="cam-opt cam-opt--on" aria-pressed="true">Now</button>
           <button type="button" class="cam-opt" disabled title="Planned lives are coming soon">Today</button>
           <button type="button" class="cam-opt" disabled title="Planned lives are coming soon">Tomorrow</button>
           <button type="button" class="cam-opt" disabled title="Planned lives are coming soon">{{ dayLabel(2) }}</button>
@@ -160,7 +156,7 @@
       <div class="cam-row">
         <span class="cam-row__label">Who can watch</span>
         <div class="cam-row__opts">
-          <button *ngFor="let o of whoOptions" gamepadFocusable type="button" class="cam-opt who-opt"
+          <button *ngFor="let o of whoOptions" type="button" class="cam-opt who-opt"
             [class.cam-opt--on]="whoCanWatch.visibility === o.value"
             [attr.aria-pressed]="whoCanWatch.visibility === o.value"
             [disabled]="isStarting" (click)="selectWho(o.value)">{{ o.label }}</button>
@@ -170,7 +166,7 @@
         <div class="cam-row">
           <span class="cam-row__label">Rent</span>
           <div class="cam-row__opts">
-            <button *ngFor="let cents of rentPrices" gamepadFocusable type="button" class="cam-opt"
+            <button *ngFor="let cents of rentPrices" type="button" class="cam-opt"
               [class.cam-opt--on]="whoCanWatch.rentPriceCents === cents"
               [attr.aria-pressed]="whoCanWatch.rentPriceCents === cents" [attr.aria-label]="'Rent for ' + price(cents)"
               [disabled]="isStarting" (click)="selectPrice('rentPriceCents', cents)">{{ price(cents) }}</button>
@@ -179,7 +175,7 @@
         <div class="cam-row">
           <span class="cam-row__label">Buy</span>
           <div class="cam-row__opts">
-            <button *ngFor="let cents of buyPrices" gamepadFocusable type="button" class="cam-opt"
+            <button *ngFor="let cents of buyPrices" type="button" class="cam-opt"
               [class.cam-opt--on]="whoCanWatch.buyPriceCents === cents"
               [attr.aria-pressed]="whoCanWatch.buyPriceCents === cents" [attr.aria-label]="'Buy for ' + price(cents)"
               [disabled]="isStarting" (click)="selectPrice('buyPriceCents', cents)">{{ price(cents) }}</button>
@@ -190,16 +186,16 @@
 
     <!-- The live bar -->
     <div class="cam-bar">
-      <div class="cam-group mode-group" role="group" aria-label="Video source (or press Y to cycle)">
-        <button gamepadFocusable class="cam-seg mode-btn" type="button"
+      <div class="cam-group mode-group" role="group" aria-label="Video source">
+        <button class="cam-seg mode-btn" type="button"
           [class.cam-seg--on]="displayMode === 'webcam'" [class.mode-btn--active]="displayMode === 'webcam'"
           [disabled]="!webcamDeviceId || isApplyingInputs || isStarting"
           aria-label="Show webcam only" (click)="selectWebcamMode()">Webcam</button>
-        <button gamepadFocusable class="cam-seg mode-btn" type="button"
+        <button class="cam-seg mode-btn" type="button"
           [class.cam-seg--on]="displayMode === 'screen'" [class.mode-btn--active]="displayMode === 'screen'"
           [disabled]="!screenDeviceId || isApplyingInputs || isStarting"
           aria-label="Show screen only" (click)="selectScreenMode()">Screen</button>
-        <button gamepadFocusable class="cam-seg mode-btn" type="button"
+        <button class="cam-seg mode-btn" type="button"
           [class.cam-seg--on]="displayMode === 'screen-cam'" [class.mode-btn--active]="displayMode === 'screen-cam'"
           [disabled]="!webcamDeviceId || !screenDeviceId || isApplyingInputs || isStarting"
           aria-label="Show screen and webcam" (click)="selectScreenCamMode()">Screen + cam</button>
@@ -207,8 +203,8 @@
 
       <div class="cam-group cam-swap" *ngIf="displayMode === 'screen-cam'">
         <span [class.cam-dim]="!isWebcamPrimary" aria-hidden="true">W</span>
-        <button gamepadFocusable class="cam-icon-btn" type="button"
-          aria-label="Swap main display and facecam (or press X)"
+        <button class="cam-icon-btn" type="button"
+          aria-label="Swap main display and facecam"
           [disabled]="isApplyingInputs || isStarting" (click)="swapSources()">
           <span class="cam-ic" [style.--ic]="icon('swap')"></span>
         </button>
@@ -225,11 +221,11 @@
               <span class="cam-meter__fill" [style.width.%]="meterPercent(meter.microphone, mix.microphoneMuted)"></span>
               <span class="cam-meter__mark" [style.left.%]="markPercent(mix.microphoneLevel)"></span>
             </span>
-            <button gamepadFocusable class="cam-kbd audio-toggle" type="button"
+            <button class="cam-kbd audio-toggle" type="button"
               [class.audio-toggle--muted]="mix.microphoneMuted"
               [attr.aria-pressed]="!mix.microphoneMuted"
-              [attr.aria-label]="(mix.microphoneMuted ? 'Unmute microphone' : 'Mute microphone') + ' (or press LB)'"
-              (click)="toggleMicrophoneMute()">LB</button>
+              [attr.aria-label]="(mix.microphoneMuted ? 'Unmute microphone' : 'Mute microphone')"
+              (click)="toggleMicrophoneMute()">{{ mix.microphoneMuted ? 'Unmute' : 'Mute' }}</button>
           </div>
 
           <div class="cam-group cam-audio" [class.cam-audio--muted]="mix.gameMuted">
@@ -238,11 +234,11 @@
               <span class="cam-meter__fill" [style.width.%]="meterPercent(meter.game, mix.gameMuted)"></span>
               <span class="cam-meter__mark" [style.left.%]="markPercent(mix.gameLevel)"></span>
             </span>
-            <button gamepadFocusable class="cam-kbd audio-toggle" type="button"
+            <button class="cam-kbd audio-toggle" type="button"
               [class.audio-toggle--muted]="mix.gameMuted"
               [attr.aria-pressed]="!mix.gameMuted"
-              [attr.aria-label]="(mix.gameMuted ? 'Unmute screen audio' : 'Mute screen audio') + ' (or press RB)'"
-              (click)="toggleGameMute()">RB</button>
+              [attr.aria-label]="(mix.gameMuted ? 'Unmute screen audio' : 'Mute screen audio')"
+              (click)="toggleGameMute()">{{ mix.gameMuted ? 'Unmute' : 'Mute' }}</button>
           </div>
         </ng-container>
       </ng-container>
@@ -257,7 +253,7 @@
       <!-- s = skriin, always on; then the simulcast destinations -->
       <span class="cam-circle cam-circle--on" title="Live on skriin">s</span>
       <ng-container *ngFor="let target of restreamTargets; trackBy: trackRestreamTarget">
-        <button gamepadFocusable *ngIf="restreamState(target) as state"
+        <button *ngIf="restreamState(target) as state"
           class="cam-circle restream-toggle" type="button"
           [ngClass]="'restream-toggle--' + target.platform"
           [class.cam-circle--on]="state === 'on' || state === 'live'"
@@ -274,22 +270,22 @@
 
     <!-- While live: Invite people, Ad breaks, Pause, End -->
     <div class="cam-actions cam-actions--live" *ngIf="isLive; else setupActions">
-      <button gamepadFocusable type="button" class="cam-pill" (click)="openInvite()">
+      <button type="button" class="cam-pill" (click)="openInvite()">
         <span class="cam-ic" [style.--ic]="icon('invite')"></span>Invite people
       </button>
       <!-- Ad breaks need the API's ad support first. -->
       <button type="button" class="cam-pill" disabled title="Ad breaks are coming soon">Ad breaks · Off</button>
-      <button gamepadFocusable type="button" class="cam-pill cam-pill--pause"
+      <button type="button" class="cam-pill cam-pill--pause"
         [attr.aria-pressed]="isPaused" [disabled]="isPausing" (click)="togglePause()">
         <span class="cam-ic" [style.--ic]="icon(isPaused ? 'play' : 'pause')"></span>{{ isPaused ? 'Resume' : 'Pause' }}
       </button>
-      <button gamepadFocusable type="button" class="cam-pill" aria-label="End stream" (click)="stopWebcam()">End</button>
+      <button type="button" class="cam-pill" aria-label="End stream" (click)="stopWebcam()">End</button>
     </div>
 
     <!-- Before the start: Go live, Podcast, Call -->
     <ng-template #setupActions>
     <div class="cam-actions">
-      <button gamepadFocusable type="button" class="cam-action cam-action--live cam-action--here"
+      <button type="button" class="cam-action cam-action--live cam-action--here"
         aria-label="Go live"
         (click)="resumeWebcam()"
         [disabled]="isStarting || !isReady || previewState.status === 'error' || !mediaInput.snapshot.selection.videoDeviceId">
@@ -299,14 +295,14 @@
           <span class="cam-action__sub">Public by default</span>
         </span>
       </button>
-      <button gamepadFocusable type="button" class="cam-action" [disabled]="isStarting" (click)="goTo('/podcast')">
+      <button type="button" class="cam-action" [disabled]="isStarting" (click)="goTo('/podcast')">
         <span class="cam-ic" [style.--ic]="icon('mic')"></span>
         <span class="cam-action__text">
           <span class="cam-action__title">Podcast</span>
           <span class="cam-action__sub">Record · private until you publish</span>
         </span>
       </button>
-      <button gamepadFocusable type="button" class="cam-action" [disabled]="isStarting" (click)="goTo('/call')">
+      <button type="button" class="cam-action" [disabled]="isStarting" (click)="goTo('/call')">
         <span class="cam-ic" [style.--ic]="icon('call')"></span>
         <span class="cam-action__text">
           <span class="cam-action__title">Call</span>
@@ -318,18 +314,8 @@
   </ng-container>
 
   <ng-template #loginControl>
-    <button gamepadFocusable class="cam-action cam-action--live" type="button" (click)="login()">
+    <button class="cam-action cam-action--live" type="button" (click)="login()">
       <span class="cam-action__text"><span class="cam-action__title">Login to start streaming</span></span>
     </button>
   </ng-template>
-</div>
-
-<div class="cam-keyline">
-  <span class="cam-key"><span class="cam-cap">◀</span><span class="cam-cap">▲</span><span class="cam-cap">▼</span><span class="cam-cap">▶</span>Move</span>
-  <span class="cam-key"><span class="cam-cap">A</span>Choose</span>
-  <span class="cam-key" *ngIf="displayMode === 'screen-cam'"><span class="cam-cap">X</span>Swap</span>
-  <span class="cam-key"><span class="cam-cap">Y</span>Next layout</span>
-  <span class="cam-key"><span class="cam-cap cam-cap--sq">LB</span>Mic</span>
-  <span class="cam-key"><span class="cam-cap cam-cap--sq">RB</span>Audio</span>
-  <span class="cam-key" *ngIf="!isLive"><span class="cam-cap">B</span>Back to your profile</span>
 </div>

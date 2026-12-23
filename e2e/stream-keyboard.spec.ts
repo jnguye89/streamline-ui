@@ -78,7 +78,7 @@ test('discovers browser media and exposes keyboard-accessible selectors', async 
     .toBe(true);
 });
 
-test('keeps keyboard focus synchronized and preserves native select keys', async ({
+test('moves keyboard focus between inputs and preserves native select keys', async ({
   page,
 }) => {
   const video = page.getByLabel('Main stream video');
@@ -88,16 +88,12 @@ test('keeps keyboard focus synchronized and preserves native select keys', async
   await expect(page.getByRole('button', { name: 'Go live' })).toBeEnabled();
   await video.focus();
   await expect(video).toBeFocused();
-  await expect(video).toHaveClass(/gamepad-focused/);
 
   await page.keyboard.press('Tab');
   await expect(mainAudio).toBeFocused();
-  await expect(mainAudio).toHaveClass(/gamepad-focused/);
 
   await page.keyboard.press('Tab');
   await expect(gameLevel).toBeFocused();
-  await expect(gameLevel).toHaveClass(/gamepad-focused/);
-  await expect(video).not.toHaveClass(/gamepad-focused/);
 
   await page.keyboard.press('Shift+Tab');
   await expect(mainAudio).toBeFocused();
@@ -106,11 +102,6 @@ test('keeps keyboard focus synchronized and preserves native select keys', async
   await expect(mainAudio).toBeFocused();
   await page.keyboard.press('ArrowUp');
   await expect(gameLevel).toBeVisible();
-
-  await page.keyboard.press('s');
-  await expect(page.locator(':focus')).toHaveClass(/gamepad-focused/);
-  await page.keyboard.press('w');
-  await expect(page.locator(':focus')).toHaveClass(/gamepad-focused/);
 });
 
 test('collapses the input panel and keeps fullscreen clear of search', async ({

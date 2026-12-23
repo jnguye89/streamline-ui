@@ -9,7 +9,7 @@
 // and GameStore in demo mode (two computers, no sound, nothing local so no
 // cursor or prompts), drawn by the same board, player cards and move list
 // /play/backgammon uses. Left out on purpose: TvInputService (it would grab
-// the watch page's keys and controller), the controls legend, the "Back to
+// the watch page's keys), the controls legend, the "Back to
 // watch" button and the overlays. The 1920×1080 stage is scaled to fit.
 //
 // Pure decoration: actually playing is delegated back up via `join`, which
@@ -33,7 +33,6 @@ import {
 } from '@angular/core';
 import { opponent } from '@skriin/backgammon-core';
 
-import { GamepadFocusableDirective } from '../../directives/gamepad-focusable.directive';
 import { BoardComponent } from '../../backgammon/board/board.component';
 import { BACKGAMMON_ENGINE } from '../../backgammon/engine/engine.tokens';
 import { PlaceholderEngine } from '../../backgammon/engine/placeholder-engine';
@@ -54,7 +53,7 @@ interface Status {
 @Component({
   selector: 'app-backgammon-demo',
   standalone: true,
-  imports: [GamepadFocusableDirective, BoardComponent, MatchInfoComponent, MoveListComponent, PlayerCardComponent],
+  imports: [BoardComponent, MatchInfoComponent, MoveListComponent, PlayerCardComponent],
   providers: [
     PlaceholderEngine,
     { provide: BACKGAMMON_ENGINE, useExisting: PlaceholderEngine },

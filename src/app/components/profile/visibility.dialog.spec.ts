@@ -2,7 +2,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { of, throwError } from 'rxjs';
 import { Video } from '../../models/video.model';
-import { GamepadNavigationService } from '../../services/gamepad-navigation.service';
 import { VideoService } from '../../services/video.service';
 import { VisibilityDialog } from './visibility.dialog';
 
@@ -23,18 +22,12 @@ describe('VisibilityDialog', () => {
       providers: [
         { provide: VideoService, useValue: videos },
         { provide: MatDialogRef, useValue: ref },
-        { provide: MAT_DIALOG_DATA, useValue: { video, prices } },
-        {
-          provide: GamepadNavigationService,
-          useValue: jasmine.createSpyObj('GamepadNavigationService', [
-            'clearFocus', 'requestFocus', 'setBackAction', 'setAuxButtonActions', 'clearAuxButtonActions', 'register', 'unregister',
-            'setDpadActions', 'clearDpadActions',
-          ]),
-        },
+        { provide: MAT_DIALOG_DATA, useValue: { video } },
       ],
     });
     fixture = TestBed.createComponent(VisibilityDialog);
     dialog = fixture.componentInstance;
+    if (prices) dialog.view = 'prices';
     fixture.detectChanges();
   }
 
@@ -113,11 +106,11 @@ describe('VisibilityDialog', () => {
     expect(dialog.error).toContain('at least one price');
   });
 
-  it('B goes from the prices to the list, then closes', () => {
+  it('Escape goes from the prices to the list, then closes', () => {
     open({ visibility: 'rent_buy', rentPriceCents: 299 }, true);
-    dialog.back();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(dialog.view).toBe('list');
-    dialog.back();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(ref.close).toHaveBeenCalled();
   });
 

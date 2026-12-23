@@ -31,12 +31,8 @@
 }
 .sp-price[aria-pressed="true"] { background: #4f46e5; }
 
-.sp-price:focus,
-.sp-price.gamepad-focused,
-.sp-own:focus,
-.sp-own.gamepad-focused { outline: 4px solid #fff; outline-offset: 2px; }
-.sp-price:focus:not(.gamepad-focused):not(:focus-visible),
-.sp-own:focus:not(.gamepad-focused):not(:focus-visible) { outline: none; }
+.sp-price:focus-visible,
+.sp-own:focus-visible { outline: 4px solid #fff; outline-offset: 2px; }
 
 .sp-own {
   display: flex;

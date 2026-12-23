@@ -7,8 +7,7 @@
 // It's the real game: mahjong's own engine and TableStore (in demo mode -
 // four bots, nothing offered to a player, no sound), drawn by the same table
 // components /play/mahjong uses, watched over seat 0's shoulder. Left out on
-// purpose: TvInputService (it would grab the watch page's keys and
-// controller), the controls legend, the "Back to watch" button and the
+// purpose: TvInputService (it would grab the watch page's keys), the controls legend, the "Back to watch" button and the
 // overlays. The 1920×1080 stage is scaled to fit the tile.
 //
 // Pure decoration: actually playing is delegated back up via `join`, which
@@ -32,7 +31,6 @@ import {
   signal,
 } from '@angular/core';
 
-import { GamepadFocusableDirective } from '../../directives/gamepad-focusable.directive';
 import { CalloutsComponent } from '../../mahjong/callout/callouts.component';
 import { CenterBoxComponent } from '../../mahjong/center/center-box.component';
 import { providePlaceholderEngine } from '../../mahjong/engine/engine-token';
@@ -55,7 +53,6 @@ const NAMES = ['Dumpling', 'Mochi', 'Boba', 'Taro'] as const;
   selector: 'app-mahjong-demo',
   standalone: true,
   imports: [
-    GamepadFocusableDirective,
     CalloutsComponent,
     CenterBoxComponent,
     HandComponent,

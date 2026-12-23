@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, EventEmitter, Input, OnDestroy, Output } from '@angular/core';
+import { ChangeDetectorRef, Component, EventEmitter, HostListener, Input, OnDestroy, Output } from '@angular/core';
 import { FormControl } from '@angular/forms';
 
 const LAYOUT = [
@@ -12,8 +12,8 @@ const LAYOUT = [
 
 // Optional numbers/symbols layer (enabled via [symbols]="true", toggled with
 // the 123/ABC key on the action row). Same row lengths and staggers as
-// LAYOUT so grid navigation and the glider's proximity math behave the
-// same on both layers - only the key values change. Meant for fields that
+// LAYOUT so the grid keeps its shape on both layers - only the key values
+// change. Meant for fields that
 // aren't prose (stream keys, RTMP URLs) and need digits and : / - etc.
 const SYMBOL_LAYOUT = [
   { keys: ['1','2','3','4','5'],         stagger: 1.0 },
@@ -97,51 +97,51 @@ const TRIGRAMS: Record<string, string[]> = {
         <div class="gk-likely-chips">
           <span class="gk-chip" *ngFor="let l of likelyChips">{{ l.toUpperCase() }}</span>
         </div>
-        <span class="gk-glider-badge" [ngClass]="badgeClass">{{ badgeText }}</span>
       </div>
 
       <div class="gk-body">
         <div class="gk-row" *ngFor="let row of rows; let ri = index"
              [style.marginLeft.px]="row.stagger * 56">
-          <div class="gk-key"
+          <button type="button" class="gk-key"
                *ngFor="let key of row.keys; let ci = index"
-               [class.gk-focused]="cursor[0] === ri && cursor[1] === ci"
+               [attr.cdkFocusInitial]="key === 'a' ? '' : null"
                [class.gk-likely]="isKeyLikely(ri, ci)"
                [class.gk-caps-active]="key === 'caps' && caps"
                (mousedown)="$event.preventDefault(); activateKey(ri, ci)"
-               (touchstart)="$event.preventDefault(); activateKey(ri, ci)">
+               (touchstart)="$event.preventDefault(); activateKey(ri, ci)"
+               (click)="onClick($event, ri, ci)">
             {{ getLabel(key) }}
-          </div>
+          </button>
         </div>
 
         <div class="gk-action-row" [class.gk-action-row--fit]="symbols || doneLabel">
-          <div class="gk-key gk-key-sym" *ngIf="symbols"
-               [class.gk-focused]="cursor[0] === ACTION_ROW && cursor[1] === actionCol('SYM')"
+          <button type="button" class="gk-key gk-key-sym" *ngIf="symbols"
                (mousedown)="$event.preventDefault(); activateKey(ACTION_ROW, actionCol('SYM'))"
-               (touchstart)="$event.preventDefault(); activateKey(ACTION_ROW, actionCol('SYM'))">
+               (touchstart)="$event.preventDefault(); activateKey(ACTION_ROW, actionCol('SYM'))"
+               (click)="onClick($event, ACTION_ROW, actionCol('SYM'))">
             {{ symMode ? 'ABC' : '123' }}
-          </div>
-          <div class="gk-key gk-key-done" *ngIf="doneLabel"
-               [class.gk-focused]="cursor[0] === ACTION_ROW && cursor[1] === actionCol('DONE')"
+          </button>
+          <button type="button" class="gk-key gk-key-done" *ngIf="doneLabel"
                (mousedown)="$event.preventDefault(); activateKey(ACTION_ROW, actionCol('DONE'))"
-               (touchstart)="$event.preventDefault(); activateKey(ACTION_ROW, actionCol('DONE'))">
+               (touchstart)="$event.preventDefault(); activateKey(ACTION_ROW, actionCol('DONE'))"
+               (click)="onClick($event, ACTION_ROW, actionCol('DONE'))">
             <span class="gk-done-check">&#10003;</span> {{ doneLabel }}
-          </div>
-          <div class="gk-key gk-key-space"
-               [class.gk-focused]="cursor[0] === ACTION_ROW && cursor[1] === 0"
+          </button>
+          <button type="button" class="gk-key gk-key-space"
                (mousedown)="$event.preventDefault(); activateKey(ACTION_ROW, 0)"
-               (touchstart)="$event.preventDefault(); activateKey(ACTION_ROW, 0)">
+               (touchstart)="$event.preventDefault(); activateKey(ACTION_ROW, 0)"
+               (click)="onClick($event, ACTION_ROW, 0)">
             SPACE
-          </div>
-          <div class="gk-key gk-key-del"
-               [class.gk-focused]="cursor[0] === ACTION_ROW && cursor[1] === 1"
+          </button>
+          <button type="button" class="gk-key gk-key-del"
                (mousedown)="$event.preventDefault(); delDown()"
                (mouseup)="delUp()"
                (mouseleave)="delUp()"
                (touchstart)="$event.preventDefault(); delDown()"
-               (touchend)="delUp()">
+               (touchend)="delUp()"
+               (click)="onClick($event, ACTION_ROW, 1)">
             DEL
-          </div>
+          </button>
         </div>
       </div>
     </div>
@@ -182,19 +182,6 @@ const TRIGRAMS: Record<string, string[]> = {
       color: #6eca8f;
     }
 
-    .gk-glider-badge {
-      margin-left: auto;
-      font-size: 9px;
-      font-weight: 700;
-      padding: 2px 8px;
-      border-radius: 3px;
-      letter-spacing: 0.4px;
-    }
-
-    .badge-on   { background: rgba(25,118,210,0.2); color: #64b5f6; }
-    .badge-off  { background: rgba(198,40,40,0.2);  color: #ef9a9a; }
-    .badge-skip { background: rgba(245,127,23,0.2); color: #ffd54f; }
-
     .gk-body {
       padding: 8px 10px 12px;
       width: fit-content;
@@ -205,6 +192,8 @@ const TRIGRAMS: Record<string, string[]> = {
     .gk-row:last-child { margin-bottom: 0; }
 
     .gk-key {
+      box-sizing: content-box;
+      padding: 0;
       width: 52px;
       height: 44px;
       margin-right: 4px;
@@ -226,14 +215,13 @@ const TRIGRAMS: Record<string, string[]> = {
       user-select: none;
     }
 
-    .gk-key:active { box-shadow: none; transform: translateY(2px); }
-
-    .gk-key.gk-focused {
-      background: #0e52ff;
-      color: #fff;
-      border-color: #0a44d8;
-      box-shadow: 0 2px 0 #0a2f9e, 0 0 10px rgba(14,82,255,0.5);
+    .gk-key:focus-visible {
+      outline: 3px solid #fff;
+      outline-offset: 0;
+      z-index: 1;
     }
+
+    .gk-key:active { box-shadow: none; transform: translateY(2px); }
 
     .gk-key.gk-likely {
       background: rgba(39,174,96,0.14);
@@ -329,13 +317,9 @@ export class GliderKeyboardComponent implements OnDestroy {
   @Input() doneLabel: string | null = null;
   @Output() done = new EventEmitter<void>();
 
-  cursor = [2, 1]; // starts on 'A'
   word = '';
   likely = new Set<string>();
   caps = false;
-  gActive = true;
-  gDisabled = false;
-  gLastDir: string | null = null;
   private delTimer: any = null;
 
   readonly ACTION_ROW = ACTION_ROW;
@@ -360,18 +344,6 @@ export class GliderKeyboardComponent implements OnDestroy {
     return [...this.likely].sort().slice(0, 6);
   }
 
-  get badgeText(): string {
-    if (this.gDisabled) return 'GLIDER OFF';
-    if (this.gActive)   return 'GLIDER ON';
-    return 'GLIDER SKIP';
-  }
-
-  get badgeClass(): string {
-    if (this.gDisabled) return 'badge-off';
-    if (this.gActive)   return 'badge-on';
-    return 'badge-skip';
-  }
-
   getLabel(key: string): string {
     if (key === 'caps') return '⇧';
     if (/^[a-z]$/.test(key)) return this.caps ? key.toUpperCase() : key;
@@ -380,12 +352,8 @@ export class GliderKeyboardComponent implements OnDestroy {
 
   isKeyLikely(ri: number, ci: number): boolean {
     const val = this.keyValue(ri, ci);
-    const focused = this.cursor[0] === ri && this.cursor[1] === ci;
-    return !focused && val !== null && this.likely.has(val);
+    return val !== null && this.likely.has(val);
   }
-
-  // Navigation is driven externally by SearchDialogComponent so it can
-  // coordinate between the keyboard and the results list.
 
   private rowKeys(row: number): string[] {
     if (row === ACTION_ROW) return this.actionKeys();
@@ -410,62 +378,6 @@ export class GliderKeyboardComponent implements OnDestroy {
     return (col >= 0 && col < ks.length) ? ks[col] : null;
   }
 
-  private visX(row: number, col: number): number {
-    if (row < NUM_ROWS) return LAYOUT[row].stagger + col;
-    return col + 1.5;
-  }
-
-  private sortedByProx(trow: number, targetVx: number): number[] {
-    const n = this.rowKeys(trow).length;
-    return Array.from({ length: n }, (_, i) => i).sort((a, b) => {
-      const da = Math.abs(this.visX(trow, a) - targetVx);
-      const db = Math.abs(this.visX(trow, b) - targetVx);
-      return da !== db ? da - db : a - b;
-    });
-  }
-
-  private findGliderTarget(row: number, col: number, dir: string): [number, number] | null {
-    if (dir === 'left') {
-      for (let c = col - 1; c >= 0; c--) {
-        const v = this.keyValue(row, c);
-        if (v && this.likely.has(v)) return [row, c];
-      }
-    } else if (dir === 'right') {
-      const n = this.rowKeys(row).length;
-      for (let c = col + 1; c < n; c++) {
-        const v = this.keyValue(row, c);
-        if (v && this.likely.has(v)) return [row, c];
-      }
-    } else if (dir === 'up') {
-      const tr = row - 1;
-      if (tr < 0) return null;
-      for (const c of this.sortedByProx(tr, this.visX(row, col))) {
-        const v = this.keyValue(tr, c);
-        if (v && this.likely.has(v)) return [tr, c];
-      }
-    } else if (dir === 'down') {
-      const tr = row + 1;
-      if (tr > ACTION_ROW) return null;
-      for (const c of this.sortedByProx(tr, this.visX(row, col))) {
-        const v = this.keyValue(tr, c);
-        if (v && this.likely.has(v)) return [tr, c];
-      }
-    }
-    return null;
-  }
-
-  private ordinaryMove(row: number, col: number, dir: string): [number, number] {
-    if (dir === 'left')  return [row, Math.max(0, col - 1)];
-    if (dir === 'right') return [row, Math.min(this.rowKeys(row).length - 1, col + 1)];
-    if (dir === 'up' || dir === 'down') {
-      const tr = row + (dir === 'up' ? -1 : 1);
-      if (tr < 0 || tr > ACTION_ROW) return [row, col];
-      const cols = this.sortedByProx(tr, this.visX(row, col));
-      return cols.length ? [tr, cols[0]] : [row, col];
-    }
-    return [row, col];
-  }
-
   private computeLikely(word: string): Set<string> {
     if (!word) return new Set();
     const w = word.toLowerCase();
@@ -478,37 +390,29 @@ export class GliderKeyboardComponent implements OnDestroy {
     return new Set(preds.slice(0, 8));
   }
 
-  nav(dir: string) {
-    const [row, col] = this.cursor;
-    const OPPOSITES: Record<string, string> = { left:'right', right:'left', up:'down', down:'up' };
-    const reversing = this.gLastDir !== null && dir === OPPOSITES[this.gLastDir];
+  /** Mouse and touch act on press; a click with no pointer behind it is Enter on the focused key. */
+  onClick(event: MouseEvent, row: number, col: number) {
+    if (event.detail === 0) this.activateKey(row, col);
+  }
 
-    if (!this.gDisabled && !reversing && this.likely.size > 0) {
-      const target = this.findGliderTarget(row, col, dir);
-      if (target) {
-        this.gActive  = true;
-        this.gLastDir = dir;
-        this.cursor   = target;
-        this.cdr.markForCheck();
-        return;
-      }
-      this.gDisabled = true;
-      this.gActive   = false;
-    } else if (reversing) {
-      this.gDisabled = true;
-      this.gActive   = false;
-      this.gLastDir  = null;
+  /** Typing on a real keyboard works too. */
+  @HostListener('window:keydown', ['$event'])
+  onType(event: KeyboardEvent) {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key === 'Backspace') {
+      this.backspace();
+    } else if (event.key.length === 1) {
+      this.type(event.key);
+    } else {
+      return;
     }
-
-    this.cursor = this.ordinaryMove(row, col, dir);
-    this.cdr.markForCheck();
+    // Space would also press the focused key.
+    event.preventDefault();
   }
 
   activateKey(row: number, col: number) {
     const val = this.keyValue(row, col);
     if (!val) return;
-
-    this.cursor = [row, col];
 
     if (val === 'DONE') {
       this.done.emit();
@@ -518,9 +422,6 @@ export class GliderKeyboardComponent implements OnDestroy {
       this.symMode = !this.symMode;
       this.word = '';
       this.likely = new Set();
-      this.gActive = true;
-      this.gDisabled = false;
-      this.gLastDir = null;
       this.cdr.markForCheck();
       return;
     }
@@ -531,29 +432,25 @@ export class GliderKeyboardComponent implements OnDestroy {
     }
 
     if (val === 'DEL') {
-      this.injectBackspace();
-      this.word  = this.word.slice(0, -1);
-      this.likely = this.computeLikely(this.word);
-      this.cdr.markForCheck();
+      this.backspace();
       return;
     }
 
-    // Symbol-layer keys (digits, : / - ...) break the current word the same
-    // way space/./@ do - letter predictions don't apply across them.
-    if (val === ' ' || val === '.' || val === '@' || this.symMode) {
-      this.injectChar(val);
-      this.word      = '';
-      this.gActive   = true;
-      this.gDisabled = false;
-      this.gLastDir  = null;
-    } else {
-      const out = (/^[a-z]$/.test(val) && this.caps) ? val.toUpperCase() : val;
-      this.injectChar(out);
-      this.word     += val;
-      this.gDisabled = false;
-      this.gLastDir  = null;
-    }
+    this.type(this.caps && /^[a-z]$/.test(val) ? val.toUpperCase() : val);
+  }
 
+  private type(ch: string) {
+    this.injectChar(ch);
+    // Letters build the current word; anything else (space, digits, : / - ...) ends it, as
+    // letter predictions don't apply across those.
+    this.word = /^[a-z]$/i.test(ch) ? this.word + ch.toLowerCase() : '';
+    this.likely = this.computeLikely(this.word);
+    this.cdr.markForCheck();
+  }
+
+  private backspace() {
+    this.injectBackspace();
+    this.word = this.word.slice(0, -1);
     this.likely = this.computeLikely(this.word);
     this.cdr.markForCheck();
   }

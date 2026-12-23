@@ -50,9 +50,7 @@
 
   &:first-of-type { margin-top: 0; }
 
-  // !important: beats the app-wide faint .gamepad-focused ring.
-  &:focus-visible,
-  &.gamepad-focused {
+  &:focus-visible {
     outline: none;
     transform: none;
     box-shadow: 0 0 0 4px #fff !important;
@@ -149,18 +147,6 @@
     font: inherit;
     cursor: pointer;
   }
-}
-
-.sim-cap {
-  display: inline-grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  box-sizing: border-box;
-  border: 2px solid rgba(255, 255, 255, 0.75);
-  border-radius: 50%;
-  font-size: 14px;
-  font-weight: 700;
 }
 
 // ---- Add key ----

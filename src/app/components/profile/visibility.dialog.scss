@@ -126,26 +126,8 @@
   line-height: 1.2;
 }
 
-.who-cap {
-  display: inline-grid;
-  place-items: center;
-  min-width: u(34);
-  height: u(32);
-  padding: 0 u(6);
-  box-sizing: border-box;
-  border: u(2) solid rgba(255, 255, 255, 0.75);
-  border-radius: u(7);
-  font-size: u(15);
-  font-weight: 700;
-  white-space: nowrap;
-
-  &--corner { position: absolute; top: u(10); right: u(12); min-width: u(30); height: u(30); padding: 0 u(3); border-color: currentColor; font-size: u(13); opacity: 0.75; }
-  &--round { min-width: u(34); height: u(34); padding: 0; border-radius: 50%; }
-}
-
-// Focus. !important throughout: the app-wide .gamepad-focused rule forces a faint
-// background and ring with !important.
-.who-card:is(:focus-visible, .gamepad-focused) {
+// Focus.
+.who-card:focus-visible {
   outline: none;
   transform: scale(1.07);
   border-color: #fff;
@@ -157,7 +139,7 @@
   .who-sub { color: #444; }
 }
 
-.who-video:is(:focus-visible, .gamepad-focused) {
+.who-video:focus-visible {
   outline: none;
   transform: none;
   background-color: #19191c !important;
@@ -204,7 +186,7 @@
 
   &[aria-pressed='true'] { background: #4f46e5; }
 
-  &:is(:focus-visible, .gamepad-focused) {
+  &:focus-visible {
     outline: none;
     transform: none;
     background-color: #fff !important;
@@ -232,7 +214,7 @@
   align-items: center;
   gap: u(9);
   height: u(50);
-  padding: 0 u(20) 0 u(8);
+  padding: 0 u(20);
   border: 0;
   border-radius: 999px;
   background: #1b1b1e;

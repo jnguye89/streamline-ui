@@ -8,7 +8,7 @@
 
   <!-- The five tiles (R1 #2-5). Only on your own profile. -->
   <div *ngIf="isOwnProfile && (isAuthenticated$ | async)" class="tiles">
-    <button gamepadFocusable class="tile" routerLink="/stream">
+    <button class="tile" routerLink="/stream">
       <span class="tile-icon"><span class="ic" [style.--ic]="icon('go_live')"></span></span>
       <span class="tile-text">
         <span class="tile-title">Go live</span>
@@ -16,7 +16,7 @@
       </span>
     </button>
 
-    <button gamepadFocusable class="tile" routerLink="/podcast">
+    <button class="tile" routerLink="/podcast">
       <span class="tile-icon"><span class="ic" [style.--ic]="icon('record')"></span></span>
       <span class="tile-text">
         <span class="tile-title">Record</span>
@@ -24,7 +24,7 @@
       </span>
     </button>
 
-    <button gamepadFocusable class="tile" (click)="fileInput.click()" [disabled]="isUploading">
+    <button class="tile" (click)="fileInput.click()" [disabled]="isUploading">
       <span class="tile-icon"><span class="ic" [style.--ic]="icon('upload')"></span></span>
       <span class="tile-text">
         <span class="tile-title">Upload</span>
@@ -34,7 +34,7 @@
     <input type="file" accept="video/*" #fileInput hidden [disabled]="isUploading"
       (change)="onFileSelected($event)" />
 
-    <button gamepadFocusable class="tile" (click)="openStreamKeys()">
+    <button class="tile" (click)="openStreamKeys()">
       <span class="tile-icon"><span class="ic" [style.--ic]="icon('simulcast')"></span></span>
       <span class="tile-text">
         <span class="tile-title">Simulcast
@@ -46,7 +46,7 @@
       </span>
     </button>
 
-    <button gamepadFocusable class="tile" data-tile="channel" (click)="openChannel()" [disabled]="!channel">
+    <button class="tile" data-tile="channel" (click)="openChannel()" [disabled]="!channel">
       <span class="tile-icon"><span class="ic" [style.--ic]="icon('loop')"></span></span>
       <span class="tile-text">
         <span class="tile-title">Channel
@@ -94,7 +94,7 @@
 
   <!-- The videos (R1 #6): 4 across, 16:9 -->
   <div class="grid">
-    <div *ngFor="let video of shownVideos" class="card" gamepadFocusable tabindex="0"
+    <div *ngFor="let video of shownVideos" class="card" tabindex="0"
          [attr.data-video-id]="video.id" (focus)="focusedVideo = video" (click)="onTileClick($event, video)">
       <img *ngIf="video.thumbnailUrl" class="card-media" [src]="video.thumbnailUrl" alt="" />
       <video *ngIf="!video.thumbnailUrl && video.source !== 'YOUTUBE' && !video.locked" class="card-media video-player"
@@ -133,27 +133,19 @@
 
   <!-- Key line (R1 #7). Owner and viewer each get their own. -->
   <div *ngIf="isOwnProfile" class="keyline">
-    <span class="key"><span class="cap cap--sq">LB</span>{{ keyLabel('free') }}</span>
-    <span class="key"><span class="cap cap--sq">RB</span>{{ keyLabel('free_ads') }}</span>
-    <span class="key"><span class="cap cap--sq">LT</span>{{ keyLabel('subscribers') }}</span>
-    <span class="key"><span class="cap cap--sq">RT</span>{{ keyLabel('rent_buy') }}</span>
-    <span class="keyline-sep"></span>
-    <span class="key"><span class="cap">A</span>More</span>
-    <span class="key"><span class="cap">X</span>{{ isOnChannel(focusedVideo) ? 'Off my channel' : 'On my channel' }}</span>
-    <button class="key key--btn" (click)="playFocusedVideo()"><span class="cap">Y</span>Play</button>
+    <button class="key key--btn" (click)="playFocusedVideo()">Play</button>
     <button *ngIf="isAuthenticated$ | async" class="key key--btn" (click)="openAccount()">
-      <span class="cap">+</span>Menu
+      Menu
     </button>
   </div>
 
   <div *ngIf="!isOwnProfile" class="keyline">
-    <span class="key"><span class="cap">A</span>{{ viewerAction(focusedVideo) }}</span>
-    <button class="key key--btn" (click)="likeFocusedVideo()"><span class="cap">X</span>Like</button>
+    <button class="key key--btn" (click)="likeFocusedVideo()">Like</button>
     <button class="key key--btn" (click)="focusedVideo && openOptions(focusedVideo)">
-      <span class="cap">+</span><span class="dots">···</span>Report or block
+      <span class="dots">···</span>Report or block
     </button>
     <button *ngIf="showPreviousButton" class="key key--btn" (click)="goToWatch()">
-      <span class="cap">B</span>Back to the video
+      Back to the video
     </button>
   </div>
 </div>

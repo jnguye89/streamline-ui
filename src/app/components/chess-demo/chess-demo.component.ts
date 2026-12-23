@@ -17,7 +17,6 @@ import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, OnDestroy, OnInit, Output } from '@angular/core';
 import { Subject, takeUntil, timer } from 'rxjs';
 
-import { GamepadFocusableDirective } from '../../directives/gamepad-focusable.directive';
 import { ChessBoardComponent } from '../chess-board/chess-board.component';
 
 // A short, plausible-looking opening (Ruy Lopez-ish - no castling, so the
@@ -59,7 +58,7 @@ const LOOP_PAUSE_MS = 3200;
 @Component({
   selector: 'app-chess-demo',
   standalone: true,
-  imports: [CommonModule, ChessBoardComponent, GamepadFocusableDirective],
+  imports: [CommonModule, ChessBoardComponent],
   templateUrl: './chess-demo.component.html',
   styleUrl: './chess-demo.component.scss',
 })

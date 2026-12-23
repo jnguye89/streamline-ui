@@ -53,11 +53,8 @@ describe('WatchComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  // The bottom-bar nav buttons, the D-pad, and the keyboard's ArrowLeft/
-  // ArrowRight all ultimately call next()/previous() (see
-  // syncDpadActionsForCurrentItem and the window:keydown handler's own
-  // comment) - guarding those two methods directly is what covers all
-  // three input paths in one place.
+  // The nav buttons and auto-advance all call next()/previous(), so guarding
+  // those two methods covers every path.
   describe('navigation lock during a seated chess game', () => {
     it('blocks next() for a seated player mid-game and shows an error', () => {
       const item = chessItem();

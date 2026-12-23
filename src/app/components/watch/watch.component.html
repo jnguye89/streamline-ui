@@ -55,16 +55,6 @@
        TV game. "Press to play" opens /play/bot-or-not. -->
   <app-bot-or-not-demo *ngIf="currentItem?.type === 'bot-or-not-demo'" (join)="playBotOrNot()"></app-bot-or-not-demo>
 
-  <!-- D-pad/arrow up-down volume feedback (VOD only - see
-       WatchComponent.adjustVolume). Kept as a sibling of .overlay, not
-       nested inside it, so it can appear/fade on its own timer regardless
-       of the overlay's separate auto-hide state. -->
-  <div class="volume-indicator" *ngIf="showVolumeIndicator">
-    <mat-icon>{{ volumeLevel === 0 ? 'volume_off' : volumeLevel < 50 ? 'volume_down' : 'volume_up' }}</mat-icon>
-    <div class="volume-track"><div class="volume-fill" [style.width.%]="volumeLevel"></div></div>
-    <span class="volume-value">{{ volumeLevel }}</span>
-  </div>
-
   <!-- Overlay (fills the container) -->
   <div class="overlay" [class.hidden]="overlayHidden">
     <!-- Top-left title + LIVE chip -->
@@ -86,11 +76,11 @@
     </div>
 
     <!-- Side nav buttons -->
-    <button gamepadFocusable class="nav prev" mat-icon-button (click)="previous()" [disabled]="!hasMany || !canGoBack" aria-label="Previous">
+    <button class="nav prev" mat-icon-button (click)="previous()" [disabled]="!hasMany || !canGoBack" aria-label="Previous">
       <mat-icon>skip_previous</mat-icon>
     </button>
 
-    <button #nextBtn gamepadFocusable class="nav next" mat-icon-button (click)="next()" [disabled]="!hasMany" aria-label="Next">
+    <button class="nav next" mat-icon-button (click)="next()" [disabled]="!hasMany" aria-label="Next">
       <mat-icon>skip_next</mat-icon>
     </button>
 
@@ -106,24 +96,24 @@
       <form class="chat-input-row" (ngSubmit)="sendChat()">
         <input class="chat-input" type="text" [(ngModel)]="chatText" name="chatText" placeholder="Say something..."
           maxlength="500" autocomplete="off" />
-        <button gamepadFocusable type="submit" class="chat-send" [disabled]="!chatText.trim()" aria-label="Send chat message">
+        <button type="submit" class="chat-send" [disabled]="!chatText.trim()" aria-label="Send chat message">
           <mat-icon>send</mat-icon>
         </button>
       </form>
     </ng-container>
 
     <!-- Bottom action row: view count, profile/down, like count -->
-    <div class="bottom-actions" data-gamepad-row="bottom">
+    <div class="bottom-actions">
       <div *ngIf="playingVod && !isYouTube(playingVod)" class="action view" [attr.aria-label]="(playingVod.viewCount ?? 0) + ' views'">
         <span class="count">{{ playingVod.viewCount | compactCount }}</span>
         <mat-icon>visibility</mat-icon>
       </div>
 
-      <button gamepadFocusable class="profile" (click)="goToProfile()" aria-label="Profile">
+      <button class="profile" (click)="goToProfile()" aria-label="Profile">
         <mat-icon>arrow_downward</mat-icon>
       </button>
 
-      <button *ngIf="playingVod && !isYouTube(playingVod)" gamepadFocusable class="action like" [class.liked]="playingVod.liked"
+      <button *ngIf="playingVod && !isYouTube(playingVod)" class="action like" [class.liked]="playingVod.liked"
         [disabled]="playingVod.liked" (click)="onLike()" [attr.aria-label]="playingVod.liked ? 'Already liked' : 'Like'">
         <mat-icon>{{ playingVod.liked ? 'favorite' : 'favorite_border' }}</mat-icon>
         <span class="count">{{ playingVod.likeCount | compactCount }}</span>
@@ -132,37 +122,37 @@
       <!-- Game buttons: only on the feed's game tiles (chess, or a game's
            auto-play preview), and each game's own button is hidden on its
            own tile - see showGameButtons and the canPlay* getters. -->
-      <button *ngIf="canPlayChess" gamepadFocusable class="action play-chess" (click)="startChessGame()"
+      <button *ngIf="canPlayChess" class="action play-chess" (click)="startChessGame()"
         aria-label="Play Chess">
         <mat-icon>sports_esports</mat-icon>
         <span class="count">Play Chess</span>
       </button>
 
-      <button *ngIf="canPlayPoker" gamepadFocusable class="action play-poker" routerLink="/play/poker"
+      <button *ngIf="canPlayPoker" class="action play-poker" routerLink="/play/poker"
         aria-label="Play Poker">
         <mat-icon>style</mat-icon>
         <span class="count">Play Poker</span>
       </button>
 
-      <button *ngIf="canPlayMahjong" gamepadFocusable class="action play-mahjong" routerLink="/play/mahjong"
+      <button *ngIf="canPlayMahjong" class="action play-mahjong" routerLink="/play/mahjong"
         aria-label="Play Mahjong">
         <mat-icon>grid_view</mat-icon>
         <span class="count">Play Mahjong</span>
       </button>
 
-      <button *ngIf="canPlayCheckers" gamepadFocusable class="action play-checkers" routerLink="/play/checkers"
+      <button *ngIf="canPlayCheckers" class="action play-checkers" routerLink="/play/checkers"
         aria-label="Play Checkers">
         <mat-icon>apps</mat-icon>
         <span class="count">Play Checkers</span>
       </button>
 
-      <button *ngIf="canPlayBackgammon" gamepadFocusable class="action play-backgammon" routerLink="/play/backgammon"
+      <button *ngIf="canPlayBackgammon" class="action play-backgammon" routerLink="/play/backgammon"
         aria-label="Play Backgammon">
         <mat-icon>casino</mat-icon>
         <span class="count">Play Backgammon</span>
       </button>
 
-      <button *ngIf="canPlayBotOrNot" gamepadFocusable class="action play-bot-or-not" routerLink="/play/bot-or-not"
+      <button *ngIf="canPlayBotOrNot" class="action play-bot-or-not" routerLink="/play/bot-or-not"
         aria-label="Play Bot or Not">
         <mat-icon>smart_toy</mat-icon>
         <span class="count">Play Bot or Not</span>

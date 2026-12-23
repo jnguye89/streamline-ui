@@ -18,9 +18,7 @@ import { RecordingSocketService } from "../../services/socket/recording.service"
 import { MatIconModule } from "@angular/material/icon";
 import { StreamService } from "../../services/stream.service";
 import { DeviceAuthService, DeviceUser } from "../../services/device-auth.service";
-import { GamepadFocusableDirective } from "../../directives/gamepad-focusable.directive";
 import { TextKeyboardDialogComponent, TextKeyboardSuggestion } from "../search/text-keyboard-dialog.component";
-import { GamepadNavigationService } from "../../services/gamepad-navigation.service";
 import { InvitePeopleDialog } from "../dialogs/invite-people.dialog";
 
 /** Podcasts are saved Private; you publish them from your profile. */
@@ -31,13 +29,12 @@ const PODCAST_VISIBILITY = { visibility: 'private' as const, rentPriceCents: nul
   standalone: true,
   encapsulation: ViewEncapsulation.None,
   imports: [CommonModule, FormsModule, ReactiveFormsModule, MatButtonModule, MatSlideToggleModule,
-    MatIconModule, GamepadFocusableDirective],
+    MatIconModule],
   templateUrl: "./podcast.component.html",
   styleUrl: "./podcast.component.scss",
 })
 export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
   private dialog = inject(MatDialog);
-  private gamepadNavigation = inject(GamepadNavigationService);
   // Mic on/off for the local preview stream (LB, or the LB button in the bar).
   micMuted = false;
   private destroy$ = new Subject<void>();
@@ -143,16 +140,8 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
         // Empty (not "everyone") until the user actually types something -
         // filteredUsers$ itself returns the full list for an empty term
         // (that's the right behavior for the page's own list behind the
-        // dialog), but that would make results non-empty from the moment
-        // the dialog opens. TextKeyboardDialogComponent's keyboard<->results
-        // mode switch only triggers at the keyboard's boundary rows when
-        // results.length > 0, so a non-empty list from frame one traps the
-        // very first up/down press into results mode before the user has
-        // typed anything - "moving around with the joystick" (grid
-        // navigation) would stop working immediately. Gating on the raw
-        // search term here (not just filteredUsers$'s output) keeps this
-        // matching SearchDialogComponent's own contract: no query, no
-        // results, full keyboard-grid navigation until you start typing.
+        // dialog), but that would list everyone from the moment the dialog
+        // opens. Same contract as SearchDialogComponent: no query, no results.
         suggestions$: combineLatest([
           this.filteredUsers$,
           this.user$,
@@ -245,19 +234,6 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
     this.localStream?.getAudioTracks().forEach(track => track.enabled = !this.micMuted);
   }
 
-  /** The page's controller buttons; dialogs take them over and give them back. */
-  private claimGamepad(): void {
-    this.gamepadNavigation.setAuxButtonActions({ lb: () => this.toggleMic() });
-    // B: close the people picker first; while recording, nothing (Stop and
-    // save is its own action); otherwise back to your profile.
-    this.gamepadNavigation.setBackAction(() => {
-      if (this.showUserPicker) { this.closeUserPicker(); return true; }
-      if (this.isRecording || this.isStarting) return false;
-      void this.router.navigate(['/profile']);
-      return true;
-    });
-  }
-
   /** Invite people into the recording (same dialog as the live). */
   openInvite(): void {
     if (!this.channelName || !this.isRecording) return;
@@ -267,14 +243,10 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
         autoFocus: false,
         maxWidth: '94vw',
         data: { channel: this.channelName },
-      })
-      .afterClosed()
-      .subscribe(() => this.claimGamepad());
+      });
   }
 
   async ngOnInit() {
-    this.claimGamepad();
-
     this.isAuthenticated$.pipe(
       takeUntil(this.destroy$)).subscribe(isAuthenticated => {
         isAuthenticated ? this.init() : this.login();
@@ -476,8 +448,6 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.gamepadNavigation.clearAuxButtonActions();
-    this.gamepadNavigation.setBackAction(null);
     this.localStream?.getTracks().forEach(t => t.stop());
     clearInterval(this.recTimer);
     if (this.meterFrame) cancelAnimationFrame(this.meterFrame);

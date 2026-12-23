@@ -12,7 +12,6 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { TvInput } from '../../shared/tv/tv-input-dedupe.service';
 import { TvInputService } from '../../shared/tv/tv-input.service';
 import { TvStageComponent } from '../../shared/tv/tv-stage.component';
 import { TvAction } from '../../shared/tv/tv.types';
@@ -52,13 +51,13 @@ const IN_ROUND: readonly Phase[] = ['prompt', 'answering', 'reveal', 'voting', '
  */
 /**
  * Provided (as true) by the watch feed's Bot or Not preview: the TV plays a room of simulated
- * players by itself, so it takes no keyboard or controller input (TvInputService would grab the
- * watch page's keys and pads) and hides the host-only chrome (back button, hints, join code).
+ * players by itself, so it takes no keyboard input (TvInputService would grab the
+ * watch page's keys) and hides the host-only chrome (back button, hints, join code).
  */
 export const BOT_OR_NOT_TV_DEMO = new InjectionToken<boolean>('BOT_OR_NOT_TV_DEMO');
 
 /** Input for the demo: listens to nothing. */
-const SILENT_INPUT = { on: () => () => undefined, emit: () => undefined } as unknown as TvInput;
+const SILENT_INPUT = { on: () => () => undefined, emit: () => undefined } as unknown as TvInputService;
 
 @Component({
   selector: 'skriin-bot-or-not-tv',
@@ -75,10 +74,9 @@ const SILENT_INPUT = { on: () => () => undefined, emit: () => undefined } as unk
     HostMenuComponent,
   ],
   providers: [
-    TvInputService,
     {
-      provide: TvInput,
-      useFactory: () => (inject(BOT_OR_NOT_TV_DEMO, { optional: true }) ? SILENT_INPUT : new TvInput()),
+      provide: TvInputService,
+      useFactory: () => (inject(BOT_OR_NOT_TV_DEMO, { optional: true }) ? SILENT_INPUT : new TvInputService()),
     },
     FaceAnchors,
   ],
@@ -95,7 +93,7 @@ export class BotOrNotTvComponent {
   protected readonly client = inject(HOST_GAME_CLIENT);
   protected readonly demo = inject(BOT_OR_NOT_TV_DEMO, { optional: true }) ?? false;
   private readonly tts = inject(TTS_PROVIDER);
-  private readonly input = inject(TvInput);
+  private readonly input = inject(TvInputService);
 
   protected readonly s = this.client.state;
   protected readonly now = this.client.now;

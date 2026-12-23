@@ -8,7 +8,6 @@
   <div class="inv-list">
     <button
       *ngFor="let row of rows; trackBy: trackRow"
-      gamepadFocusable
       type="button"
       class="inv-row"
       [class.inv-row--asked]="row.asked"
@@ -31,7 +30,6 @@
   <p class="inv-error" *ngIf="error" role="alert">{{ error }}</p>
 
   <div class="inv-keys">
-    <span class="inv-key"><span class="inv-cap">A</span>Call, invite or remove</span>
-    <button type="button" class="inv-key inv-key--btn" (click)="close()"><span class="inv-cap">B</span>Back</button>
+    <button type="button" class="inv-key inv-key--btn" (click)="close()">Back</button>
   </div>
 </div>

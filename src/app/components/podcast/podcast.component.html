@@ -16,12 +16,12 @@
   <div class="user-picker" *ngIf="showUserPicker">
     <div class="user-picker__header">
       <span class="user-picker__title">People</span>
-      <button gamepadFocusable class="user-picker__close" (click)="closeUserPicker()">
+      <button class="user-picker__close" (click)="closeUserPicker()">
         <mat-icon>close</mat-icon>
       </button>
     </div>
 
-    <button gamepadFocusable
+    <button
             type="button"
             class="user-picker__search"
             (click)="openPeopleSearch()">
@@ -29,7 +29,7 @@
     </button>
 
     <div class="user-picker__list">
-      <label gamepadFocusable class="user"
+      <label class="user"
              *ngFor="let u of (filteredUsers$ | async)"
              [class.self]="u.auth0UserId == (user$ | async)?.sub">
         <input type="checkbox"
@@ -42,8 +42,8 @@
     </div>
 
     <div class="user-picker__footer">
-      <!-- <mat-slide-toggle gamepadFocusable [(ngModel)]="isVideo" [disabled]="isPodcast">Video</mat-slide-toggle> -->
-      <button gamepadFocusable mat-flat-button color="primary"
+      <!-- <mat-slide-toggle [(ngModel)]="isVideo" [disabled]="isPodcast">Video</mat-slide-toggle> -->
+      <button mat-flat-button color="primary"
               [disabled]="selectedCount === 0"
               (click)="callSelected(); closeUserPicker()">
         Call {{ selectedCount > 0 ? '(' + selectedCount + ')' : '' }}
@@ -100,16 +100,16 @@
         <span class="cam-meter" aria-hidden="true">
           <span class="cam-meter__fill" [style.width.%]="micMuted ? 0 : micLevel"></span>
         </span>
-        <button gamepadFocusable class="cam-kbd" type="button"
+        <button class="cam-kbd" type="button"
           [attr.aria-pressed]="!micMuted"
-          [attr.aria-label]="(micMuted ? 'Unmute microphone' : 'Mute microphone') + ' (or press LB)'"
-          (click)="toggleMic()">LB</button>
+          [attr.aria-label]="(micMuted ? 'Unmute microphone' : 'Mute microphone')"
+          (click)="toggleMic()">{{ micMuted ? 'Unmute' : 'Mute' }}</button>
       </div>
 
       <div class="cam-group cam-audio cam-audio--muted" title="Screen audio is coming to podcasts soon">
         <span class="cam-ic" [style.--ic]="icon('speaker')"></span>Screen audio
         <span class="cam-meter" aria-hidden="true"><span class="cam-meter__fill" style="width: 0"></span></span>
-        <button type="button" class="cam-kbd" disabled aria-label="Screen audio is coming to podcasts soon">RB</button>
+        <button type="button" class="cam-kbd" disabled aria-label="Screen audio is coming to podcasts soon">Mute</button>
       </div>
 
       <span class="cam-sep"></span>
@@ -129,17 +129,17 @@
 
     <!-- Recording: Invite people, Stop and save -->
     <div class="cam-actions cam-actions--rec" *ngIf="isRecording; else setupActions">
-      <button gamepadFocusable type="button" class="cam-pill" (click)="openInvite()">
+      <button type="button" class="cam-pill" (click)="openInvite()">
         <span class="cam-ic" [style.--ic]="icon('invite')"></span>Invite people
       </button>
-      <button gamepadFocusable type="button" class="cam-pill" [disabled]="isStopping" (click)="stopAndSave()">
+      <button type="button" class="cam-pill" [disabled]="isStopping" (click)="stopAndSave()">
         <span class="rec-stop" aria-hidden="true"></span>{{ isStopping ? 'Saving…' : 'Stop and save' }}
       </button>
     </div>
 
     <ng-template #setupActions>
     <div class="cam-actions">
-      <button gamepadFocusable type="button" class="cam-action cam-action--live" (click)="goTo('/stream')">
+      <button type="button" class="cam-action cam-action--live" (click)="goTo('/stream')">
         <span class="cam-ic" [style.--ic]="icon('go_live')"></span>
         <span class="cam-action__text">
           <span class="cam-action__title">Go live</span>
@@ -147,7 +147,7 @@
         </span>
       </button>
 
-      <button gamepadFocusable type="button" class="cam-action cam-action--here"
+      <button type="button" class="cam-action cam-action--here"
         [disabled]="isStarting" (click)="startRecording()">
         <span class="cam-ic" [style.--ic]="icon('mic')"></span>
         <span class="cam-action__text">
@@ -156,7 +156,7 @@
         </span>
       </button>
 
-      <button gamepadFocusable type="button" class="cam-action" [disabled]="isStarting" (click)="toggleUserPicker()">
+      <button type="button" class="cam-action" [disabled]="isStarting" (click)="toggleUserPicker()">
         <span class="cam-ic" [style.--ic]="icon('call')"></span>
         <span class="cam-action__text">
           <span class="cam-action__title">Call</span>
@@ -165,13 +165,6 @@
       </button>
     </div>
     </ng-template>
-  </div>
-
-  <div class="cam-keyline">
-    <span class="cam-key"><span class="cam-cap">◀</span><span class="cam-cap">▲</span><span class="cam-cap">▼</span><span class="cam-cap">▶</span>Move</span>
-    <span class="cam-key"><span class="cam-cap">A</span>Choose</span>
-    <span class="cam-key"><span class="cam-cap cam-cap--sq">LB</span>Mic</span>
-    <span class="cam-key" *ngIf="!isRecording"><span class="cam-cap">B</span>Back to your profile</span>
   </div>
 
 </div>

@@ -40,31 +40,31 @@
     </div>
 
     <div class="chess-actions">
-      <button gamepadFocusable *ngIf="!isLoggedIn && canJoin" class="chess-cta" (click)="goToLogin()">
+      <button *ngIf="!isLoggedIn && canJoin" class="chess-cta" (click)="goToLogin()">
         Log in to play
       </button>
-      <button gamepadFocusable *ngIf="isLoggedIn && canJoin" class="chess-cta" (click)="join()">
+      <button *ngIf="isLoggedIn && canJoin" class="chess-cta" (click)="join()">
         Join as Black
       </button>
-      <button gamepadFocusable *ngIf="isLoggedIn && canPlayComputer" class="chess-cta" (click)="playComputer()">
+      <button *ngIf="isLoggedIn && canPlayComputer" class="chess-cta" (click)="playComputer()">
         Play the Computer
       </button>
 
-      <button #newGameBtn gamepadFocusable *ngIf="canStartNewGame" class="chess-cta new-game" (click)="startNewGame()">
+      <button *ngIf="canStartNewGame" class="chess-cta new-game" (click)="startNewGame()">
         New Game
       </button>
 
       <ng-container *ngIf="mySeat && state?.status === 'active'">
         <ng-container *ngIf="incomingDrawOffer; else offerOrPending">
-          <button gamepadFocusable class="chess-cta accept" (click)="acceptDraw()">
+          <button class="chess-cta accept" (click)="acceptDraw()">
             Accept Draw
           </button>
-          <button gamepadFocusable class="chess-cta decline" (click)="declineDraw()">
+          <button class="chess-cta decline" (click)="declineDraw()">
             Decline
           </button>
         </ng-container>
         <ng-template #offerOrPending>
-          <button gamepadFocusable *ngIf="canOfferDraw" class="chess-cta" (click)="offerDraw()">
+          <button *ngIf="canOfferDraw" class="chess-cta" (click)="offerDraw()">
             Offer Draw
           </button>
           <span class="chess-cta pending" *ngIf="myDrawOfferPending">
@@ -72,7 +72,7 @@
           </span>
         </ng-template>
 
-        <button gamepadFocusable class="chess-cta resign" (click)="resign()">
+        <button class="chess-cta resign" (click)="resign()">
           Resign
         </button>
       </ng-container>

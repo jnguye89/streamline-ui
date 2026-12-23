@@ -25,9 +25,7 @@ import {
   takeUntil,
 } from "rxjs";
 import { DeviceAuthService } from "../../services/device-auth.service";
-import { GamepadFocusableDirective } from "../../directives/gamepad-focusable.directive";
 import { ChatColorPipe } from "../../pipes/chat-color.pipe";
-import { GamepadNavigationService } from "../../services/gamepad-navigation.service";
 import { MediaInputService } from "../../services/media-input.service";
 import { RtcStreamService } from "../../services/agora/rtc-stream.service";
 import { StreamService } from "../../services/stream.service";
@@ -106,7 +104,6 @@ const RESTREAM_LABELS: Record<RestreamState, (name: string) => string> = {
     MatButtonModule,
     MatIconModule,
     MatProgressSpinnerModule,
-    GamepadFocusableDirective,
     ChatColorPipe,
   ],
   templateUrl: "./stream.component.html",
@@ -184,7 +181,6 @@ export class StreamComponent
     private readonly streamService: StreamService,
     public readonly deviceAuth: DeviceAuthService,
     private readonly router: Router,
-    private readonly gamepadNavigation: GamepadNavigationService,
     private readonly rtcStreamService: RtcStreamService,
     private readonly socket: RecordingSocketService,
     public readonly mediaInput: MediaInputService,
@@ -216,31 +212,6 @@ export class StreamComponent
     this.mediaState$
       .pipe(takeUntil(this.destroy$))
       .subscribe((media) => this.onMediaState(media));
-
-    this.claimGamepad();
-  }
-
-  /** The page's controller buttons; dialogs take them over and give them back. */
-  private claimGamepad(): void {
-    // Controller Map v2 (Live broadcaster layer): X swaps the
-    // primary/facecam pairing (only meaningful, and only wired up
-    // on-screen, while Screen + cam is active); Y advances Webcam -> Screen
-    // -> Screen+cam; LB/RB mute the mic/screen audio.
-    this.gamepadNavigation.setAuxButtonActions({
-      x: () => {
-        if (this.displayMode === 'screen-cam') void this.swapSources();
-      },
-      y: () => void this.cycleDisplayMode(),
-      lb: () => this.toggleMicrophoneMute(),
-      rb: () => this.toggleGameMute(),
-    });
-    // B: back to your profile (key line). Not while live - ending the
-    // stream is its own, confirmed action.
-    this.gamepadNavigation.setBackAction(() => {
-      if (this.isLive || this.isStarting) return false;
-      void this.router.navigate(['/profile']);
-      return true;
-    });
   }
 
   icon(name: string): string {
@@ -316,9 +287,7 @@ export class StreamComponent
         autoFocus: false,
         maxWidth: '94vw',
         data: { channel: this.channelName },
-      })
-      .afterClosed()
-      .subscribe(() => this.claimGamepad());
+      });
   }
 
   /** Pause keeps the live going but sends black and silence until resumed. */
@@ -674,25 +643,6 @@ export class StreamComponent
     await this.selectOverlayVideo(this.screenDeviceId);
   }
 
-  /**
-   * Y: advance through the fixed Webcam -> Screen -> Screen+cam cycle
-   * (Controller Map v2's "Next layout"). Skips any mode whose required
-   * device isn't available, same guard each select*Mode() already applies
-   * on its own; a full lap with everything unavailable is a no-op.
-   */
-  async cycleDisplayMode(): Promise<void> {
-    const order: DisplayMode[] = ['webcam', 'screen', 'screen-cam'];
-    const start = order.indexOf(this.displayMode);
-    for (let step = 1; step <= order.length; step++) {
-      const next = order[(start + step) % order.length];
-      if (next === 'webcam' && this.webcamDeviceId) return this.selectWebcamMode();
-      if (next === 'screen' && this.screenDeviceId) return this.selectScreenMode();
-      if (next === 'screen-cam' && this.webcamDeviceId && this.screenDeviceId) {
-        return this.selectScreenCamMode();
-      }
-    }
-  }
-
   selectVideo(deviceId: string): Promise<void> {
     return this.queueInputChange(async () => {
       const wasLive = this.rtcStreamService.isLive$.value;
@@ -853,8 +803,6 @@ export class StreamComponent
 
   ngOnDestroy(): void {
     if (this.channelName) this.socket.leaveRoom(this.channelName);
-    this.gamepadNavigation.clearAuxButtonActions();
-    this.gamepadNavigation.setBackAction(null);
     this.destroy$.next();
     this.destroy$.complete();
     this.mediaInput.stopPreview();

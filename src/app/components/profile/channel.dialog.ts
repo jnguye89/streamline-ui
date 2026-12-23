@@ -1,10 +1,8 @@
-import { Component, Inject, OnDestroy, OnInit } from '@angular/core';
+import { Component, HostListener, Inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { first } from 'rxjs';
-import { GamepadFocusableDirective } from '../../directives/gamepad-focusable.directive';
-import { GamepadNavigationService } from '../../services/gamepad-navigation.service';
 import { ChannelService } from '../../services/channel.service';
 import { Video } from '../../models/video.model';
 import { VIDEO_VISIBILITY_OPTIONS } from '../../models/video-visibility.model';
@@ -31,8 +29,9 @@ type Setting = 'enabled' | 'loop' | 'adBreaks' | 'autoAddFree' | 'subscribersOnl
  * Your channel (handoff mockup: channel). Left: its switches and how close it is to looping.
  * Right: the lineup — what's on it, in order, then below the line everything that isn't.
  *
- * Below the line, A puts a video on (at the end). Above it, A picks a video up: up and down
- * move it, A puts it down (saved then), B puts it back. X takes it off. B closes.
+ * Below the line, picking a video puts it on (at the end). Above it, picking one picks it up: the
+ * up and down arrows move it, picking it again puts it down (saved then), Escape puts it back.
+ * Take off removes it.
  * Every change is saved as it's made; the dialog closes with the channel as saved.
  */
 @Component({
@@ -40,17 +39,17 @@ type Setting = 'enabled' | 'loop' | 'adBreaks' | 'autoAddFree' | 'subscribersOnl
   selector: 'app-channel-dialog',
   templateUrl: './channel.dialog.html',
   styleUrl: './channel.dialog.scss',
-  imports: [CommonModule, MatDialogModule, GamepadFocusableDirective],
+  imports: [CommonModule, MatDialogModule],
 })
-export class ChannelDialog implements OnInit, OnDestroy {
+export class ChannelDialog implements OnInit {
   channel: MyChannel;
   /** Lengths in seconds, from the API or read here. */
   lengths: Record<number, number> = {};
   saving = false;
   error: string | null = null;
-  /** The lineup row with focus, for X. */
+  /** The video row that last had focus, for Take off. */
   focused: Video | null = null;
-  /** A lineup video picked up with A, and where it was, to put it back with B. */
+  /** A lineup video picked up, and where it was, to put it back. */
   moving: { video: Video; from: number[] } | null = null;
 
   readonly formatLength = formatLength;
@@ -60,9 +59,16 @@ export class ChannelDialog implements OnInit, OnDestroy {
     private ref: MatDialogRef<ChannelDialog, MyChannel>,
     private channels: ChannelService,
     private dialog: MatDialog,
-    private gamepadNav: GamepadNavigationService,
   ) {
     this.channel = data.channel;
+    // Escape can mean "put it back", and closing always returns the channel, so both are done here.
+    ref.disableClose = true;
+    ref.backdropClick().subscribe(() => this.close());
+    ref.keydownEvents().subscribe((event) => {
+      if (event.key !== 'Escape') return;
+      if (this.moving) this.putBack();
+      else this.close();
+    });
     for (const video of data.videos) {
       const seconds = video.durationSeconds ?? data.measured[video.id];
       if (seconds) this.lengths[video.id] = seconds;
@@ -70,16 +76,8 @@ export class ChannelDialog implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.gamepadNav.clearFocus();
-    this.claimButtons();
     // Start on the Channel switch.
     setTimeout(() => this.focusEl('[data-setting="enabled"]'));
-  }
-
-  ngOnDestroy(): void {
-    this.gamepadNav.setBackAction(null);
-    this.gamepadNav.clearAuxButtonActions();
-    this.gamepadNav.clearDpadActions();
   }
 
   private get byId(): Map<number, Video> {
@@ -182,7 +180,7 @@ export class ChannelDialog implements OnInit, OnDestroy {
 
   // ---- Lineup ----
 
-  /** A on a lineup row: pick it up, or put it down. */
+  /** A lineup row: pick it up, or put it down. */
   pick(video: Video): void {
     if (this.saving) return;
     if (this.moving) {
@@ -190,13 +188,14 @@ export class ChannelDialog implements OnInit, OnDestroy {
       return;
     }
     this.moving = { video, from: [...this.channel.videoIds] };
-    this.gamepadNav.setDpadActions({
-      up: () => this.shift(-1),
-      down: () => this.shift(1),
-      left: () => {},
-      right: () => {},
-      // The stick (and W A S D) too, so nothing moves focus off the video being carried.
-    }, { includeStick: true });
+  }
+
+  /** Up and down carry the picked-up video. */
+  @HostListener('keydown', ['$event'])
+  onKey(event: KeyboardEvent): void {
+    if (!this.moving || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+    event.preventDefault();
+    this.shift(event.key === 'ArrowUp' ? -1 : 1);
   }
 
   private shift(by: -1 | 1): void {
@@ -214,26 +213,26 @@ export class ChannelDialog implements OnInit, OnDestroy {
     const moving = this.moving;
     if (!moving) return;
     this.moving = null;
-    this.gamepadNav.clearDpadActions();
     const ids = this.channel.videoIds;
     if (ids.join() === moving.from.join()) return;
     this.save({ videoIds: ids }, () => this.rowSelector(moving.video), moving.from);
   }
 
-  /** B while moving: back where it was, nothing saved. */
-  private putBack(): void {
+  /** Escape while moving: back where it was, nothing saved. */
+  putBack(): void {
     const moving = this.moving;
     if (!moving) return;
     this.moving = null;
-    this.gamepadNav.clearDpadActions();
     this.channel = { ...this.channel, videoIds: moving.from };
     this.focusRow(moving.video);
   }
 
-  /** X on a lineup row: off the channel. Focus stays where the row was. */
+  /** Off the channel. Focus stays where the row was. */
   takeOffFocused(): void {
     const video = this.focused;
-    if (this.saving || this.moving || !video || !this.channel.videoIds.includes(video.id)) return;
+    // Clicking a row also picks it up: put it back first, so only the removal is saved.
+    if (this.moving) this.putBack();
+    if (this.saving || !video || !this.channel.videoIds.includes(video.id)) return;
     const lineup = this.lineup;
     const at = lineup.indexOf(video);
     const after = lineup[at + 1] ?? lineup[at - 1] ?? null;
@@ -241,7 +240,7 @@ export class ChannelDialog implements OnInit, OnDestroy {
     this.save({ videoIds: ids }, () => (after ? this.rowSelector(after) : this.rowSelector(video)));
   }
 
-  /** A below the line: on at the end. Focus moves to the row that takes its place. */
+  /** Below the line: on at the end. Focus moves to the row that takes its place. */
   add(video: Video): void {
     if (this.saving || this.moving) return;
     const blocker = channelBlocker(video, this.channel.subscribersOnly);
@@ -311,24 +310,13 @@ export class ChannelDialog implements OnInit, OnDestroy {
     return videos.reduce((total, v) => total + (this.lengths[v.id] ?? 0), 0);
   }
 
-  // ---- Controller and focus ----
-
-  private claimButtons(): void {
-    this.gamepadNav.setBackAction(() => {
-      if (this.moving) this.putBack();
-      else this.close();
-      return true;
-    });
-    this.gamepadNav.setAuxButtonActions({ x: () => this.takeOffFocused() });
-  }
+  // ---- Keys and focus ----
 
   private confirm(title: string, body: string, confirmBtnText: string, yes: () => void, returnTo: string): void {
     this.dialog.open(ConfirmEndStreamDialog, {
       panelClass: 'spotlight-panel',
       data: { title, body, confirmBtnText, cancelBtnText: 'Cancel' },
     }).afterClosed().pipe(first()).subscribe(confirmed => {
-      // The confirm takes B and the aux buttons; take them back.
-      this.claimButtons();
       if (confirmed) yes();
       else this.focusEl(returnTo);
     });
@@ -351,10 +339,14 @@ export class ChannelDialog implements OnInit, OnDestroy {
     setTimeout(() => {
       const el = document.querySelector<HTMLElement>(`app-channel-dialog ${selector}`);
       if (el) {
-        this.gamepadNav.requestFocus(el);
+        el.focus();
         el.scrollIntoView({ block: 'nearest' });
       }
     });
+  }
+
+  get canTakeOff(): boolean {
+    return !!this.focused && this.channel.videoIds.includes(this.focused.id);
   }
 
   close(): void {

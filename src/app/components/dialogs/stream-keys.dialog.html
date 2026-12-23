@@ -6,10 +6,10 @@
   <p class="sim-loading" *ngIf="loading">Loading your keys…</p>
 
   <ng-container *ngIf="!loading">
-    <button *ngFor="let entry of platforms" gamepadFocusable type="button" class="sim-row"
+    <button *ngFor="let entry of platforms" type="button" class="sim-row"
       [attr.data-platform]="entry.platform"
       [attr.aria-pressed]="hasKey(entry) ? entry.on : null"
-      (focus)="focused = entry" (click)="activate(entry)">
+      (click)="activate(entry)">
       <span class="sim-row__text">
         <span class="sim-row__name">{{ entry.label }}</span>
         <span class="sim-row__status">{{ status(entry) }}</span>
@@ -27,9 +27,10 @@
   <p class="sim-error" *ngIf="listError" role="alert">{{ listError }}</p>
 
   <div class="sim-keys">
-    <span class="sim-key"><span class="sim-cap">A</span>On or off, or add a key</span>
-    <span class="sim-key"><span class="sim-cap">X</span>Change the key</span>
-    <button type="button" class="sim-key sim-key--btn" (click)="close()"><span class="sim-cap">B</span>Close</button>
+    <ng-container *ngFor="let entry of platforms">
+      <button *ngIf="hasKey(entry)" type="button" class="sim-key sim-key--btn" (click)="openAdd(entry)">Change {{ entry.label }} key</button>
+    </ng-container>
+    <button type="button" class="sim-key sim-key--btn" (click)="close()">Close</button>
   </div>
 </div>
 
@@ -52,11 +53,14 @@
     <p class="sim-error" *ngIf="codeError" role="alert">{{ codeError }}</p>
     <p class="sim-error" *ngIf="saveError" role="alert">{{ saveError }}</p>
 
-    <button gamepadFocusable type="button" class="sim-row sim-row--action" [disabled]="saving" (click)="typeOnTv()">
+    <button type="button" class="sim-row sim-row--action" [disabled]="saving" (click)="typeOnTv()">
       <span class="sim-row__text">
         <span class="sim-row__name">Type it on the TV instead</span>
         <span class="sim-row__status">Opens the TV keyboard</span>
       </span>
     </button>
+    <div class="sim-keys">
+      <button type="button" class="sim-key sim-key--btn" (click)="backToList()">Back</button>
+    </div>
   </div>
 </div>

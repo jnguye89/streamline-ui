@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
-import { TvInput } from '../../../shared/tv/tv-input-dedupe.service';
+import { TvInputService } from '../../../shared/tv/tv-input.service';
 import { TvAction } from '../../../shared/tv/tv.types';
 
 export interface Hint {
@@ -37,6 +37,6 @@ const ACTION: Record<Hint['glyph'], TvAction> = { A: 'select', B: 'back', menu: 
 })
 export class HintsComponent {
   readonly items = input<readonly Hint[]>([]);
-  protected readonly input = inject(TvInput);
+  protected readonly input = inject(TvInputService);
   protected readonly action = ACTION;
 }

@@ -2,8 +2,6 @@ import { Component, Inject, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { Subject, combineLatest, filter, firstValueFrom, take, takeUntil } from 'rxjs';
-import { GamepadFocusableDirective } from '../../directives/gamepad-focusable.directive';
-import { GamepadNavigationService } from '../../services/gamepad-navigation.service';
 import { DeviceAuthService } from '../../services/device-auth.service';
 import { UserService } from '../../services/user.service';
 import { RtmService } from '../../services/agora/rtm.service';
@@ -18,7 +16,7 @@ export interface InvitePeopleData {
 interface InviteRow {
   user: Auth0User;
   online: boolean;
-  /** Asked to join: A again takes the ask back. */
+  /** Asked to join: picking them again takes the ask back. */
   asked: boolean;
 }
 
@@ -26,7 +24,7 @@ const AVATAR_COLORS = ['#7c3aed', '#14b8a6', '#d97706', '#2563eb', '#16a34a', '#
 
 /**
  * Invite people (handoff: live, Invite people). One row per person: Call if
- * they are on now, Invite if not. A asks them; A again takes it back. B closes.
+ * they are on now, Invite if not. Picking them asks; again takes it back.
  * The "Anyone else" QR / join code column is not built yet.
  */
 @Component({
@@ -34,7 +32,7 @@ const AVATAR_COLORS = ['#7c3aed', '#14b8a6', '#d97706', '#2563eb', '#16a34a', '#
   selector: 'app-invite-people-dialog',
   templateUrl: './invite-people.dialog.html',
   styleUrl: './invite-people.dialog.scss',
-  imports: [CommonModule, MatDialogModule, GamepadFocusableDirective],
+  imports: [CommonModule, MatDialogModule],
 })
 export class InvitePeopleDialog implements OnInit, OnDestroy {
   rows: InviteRow[] = [];
@@ -48,7 +46,6 @@ export class InvitePeopleDialog implements OnInit, OnDestroy {
   constructor(
     @Inject(MAT_DIALOG_DATA) private readonly data: InvitePeopleData,
     private readonly ref: MatDialogRef<InvitePeopleDialog>,
-    private readonly gamepadNav: GamepadNavigationService,
     private readonly deviceAuth: DeviceAuthService,
     private readonly userService: UserService,
     private readonly rtm: RtmService,
@@ -56,17 +53,10 @@ export class InvitePeopleDialog implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    this.gamepadNav.clearFocus();
-    this.gamepadNav.clearAuxButtonActions();
-    this.gamepadNav.setBackAction(() => {
-      this.ref.close();
-      return true;
-    });
     void this.load();
   }
 
   ngOnDestroy(): void {
-    this.gamepadNav.setBackAction(null);
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -107,7 +97,7 @@ export class InvitePeopleDialog implements OnInit, OnDestroy {
       });
   }
 
-  /** A on a row: call / invite them, or take it back. */
+  /** A row: call / invite them, or take it back. */
   async toggle(row: InviteRow): Promise<void> {
     const uid = `${row.user.agoraUserId}`;
     this.error = null;
@@ -131,7 +121,7 @@ export class InvitePeopleDialog implements OnInit, OnDestroy {
   }
 
   presence(row: InviteRow): string {
-    if (row.asked) return row.online ? 'Ringing · A to hang up' : 'Invited · A to take back';
+    if (row.asked) return row.online ? 'Ringing · press to hang up' : 'Invited · press to take back';
     return row.online ? 'On skriin now' : 'Not on right now';
   }
 

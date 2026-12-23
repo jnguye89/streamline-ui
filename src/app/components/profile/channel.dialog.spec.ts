@@ -1,9 +1,8 @@
 import { ComponentFixture, TestBed, fakeAsync, flush } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { ChannelDialog, ChannelDialogData } from './channel.dialog';
 import { ChannelService } from '../../services/channel.service';
-import { GamepadNavigationService } from '../../services/gamepad-navigation.service';
 import { MyChannel, MyChannelChange } from '../../models/channel.model';
 import { Video } from '../../models/video.model';
 
@@ -15,7 +14,7 @@ describe('ChannelDialog', () => {
   let fixture: ComponentFixture<ChannelDialog>;
   let dialog: ChannelDialog;
   let channels: jasmine.SpyObj<ChannelService>;
-  let nav: jasmine.SpyObj<GamepadNavigationService>;
+  let keys: Subject<KeyboardEvent>;
   let ref: jasmine.SpyObj<MatDialogRef<ChannelDialog, MyChannel>>;
   let confirmResult: boolean;
 
@@ -31,11 +30,10 @@ describe('ChannelDialog', () => {
       const { durations, ...rest } = change;
       return of({ ...dialog.channel, ...rest });
     });
-    nav = jasmine.createSpyObj('GamepadNavigationService', [
-      'clearFocus', 'setBackAction', 'setAuxButtonActions', 'clearAuxButtonActions',
-      'setDpadActions', 'clearDpadActions', 'requestFocus', 'register', 'unregister',
-    ]);
-    ref = jasmine.createSpyObj('MatDialogRef', ['close']);
+    ref = jasmine.createSpyObj('MatDialogRef', ['close', 'backdropClick', 'keydownEvents']);
+    ref.backdropClick.and.returnValue(new Subject<MouseEvent>());
+    keys = new Subject<KeyboardEvent>();
+    ref.keydownEvents.and.returnValue(keys);
     confirmResult = true;
     const matDialog = { open: () => ({ afterClosed: () => of(confirmResult) }) };
     const data: ChannelDialogData = { channel: { ...channel, ...start }, videos, measured };
@@ -46,7 +44,6 @@ describe('ChannelDialog', () => {
         { provide: MAT_DIALOG_DATA, useValue: data },
         { provide: MatDialogRef, useValue: ref },
         { provide: ChannelService, useValue: channels },
-        { provide: GamepadNavigationService, useValue: nav },
         { provide: MatDialog, useValue: matDialog },
       ],
     });
@@ -57,6 +54,9 @@ describe('ChannelDialog', () => {
     fixture.detectChanges();
   }
 
+  const escape = () => keys.next(new KeyboardEvent('keydown', { key: 'Escape' }));
+  const press = (key: string) =>
+    (fixture.nativeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key }));
   const byId = (id: number) => dialog.lineup.concat(dialog.notOn).find(v => v.id === id)!;
 
   it('splits the lineup, in order, from what is not on it', fakeAsync(() => {
@@ -67,7 +67,7 @@ describe('ChannelDialog', () => {
     flush();
   }));
 
-  it('A below the line puts a free video on the end', fakeAsync(() => {
+  it('picking below the line puts a free video on the end', fakeAsync(() => {
     setup([video(1, 'free'), video(2, 'free'), video(4, 'free_ads')]);
     dialog.add(byId(4));
     flush();
@@ -91,7 +91,7 @@ describe('ChannelDialog', () => {
     expect(channels.update).toHaveBeenCalledWith(jasmine.objectContaining({ subscribersOnly: true, videoIds: [1, 2, 6] }));
   }));
 
-  it('X takes the focused lineup video off', fakeAsync(() => {
+  it('Take off removes the focused lineup video', fakeAsync(() => {
     setup([video(1, 'free'), video(2, 'free')]);
     dialog.focused = byId(1);
     dialog.takeOffFocused();
@@ -99,27 +99,34 @@ describe('ChannelDialog', () => {
     expect(channels.update).toHaveBeenCalledWith(jasmine.objectContaining({ videoIds: [2] }));
   }));
 
-  it('A picks a video up, the d-pad moves it, A puts it down and saves', fakeAsync(() => {
+  it('takes off a video that was clicked, and so picked up, without saving the move', fakeAsync(() => {
+    setup([video(1, 'free'), video(2, 'free'), video(3, 'free')], { videoIds: [1, 2, 3] });
+    dialog.focused = byId(1);
+    dialog.pick(byId(1));
+    press('ArrowDown');
+    dialog.takeOffFocused();
+    flush();
+    expect(dialog.moving).toBeNull();
+    expect(channels.update).toHaveBeenCalledOnceWith({ videoIds: [2, 3] });
+  }));
+
+  it('picks a video up, moves it with the arrows, puts it down and saves', fakeAsync(() => {
     setup([video(1, 'free'), video(2, 'free'), video(3, 'free')], { videoIds: [1, 2, 3] });
     dialog.pick(byId(1));
-    const dpad = nav.setDpadActions.calls.mostRecent().args[0];
-    dpad.down!();
-    dpad.down!();
+    press('ArrowDown');
+    press('ArrowDown');
     expect(dialog.channel.videoIds).toEqual([2, 3, 1]);
     expect(channels.update).not.toHaveBeenCalled();
-    expect(nav.setDpadActions.calls.mostRecent().args[1]).toEqual({ includeStick: true });
     dialog.pick(byId(1));
     flush();
     expect(channels.update).toHaveBeenCalledWith({ videoIds: [2, 3, 1] });
-    expect(nav.clearDpadActions).toHaveBeenCalled();
   }));
 
-  it('B while moving puts it back without saving', fakeAsync(() => {
+  it('Escape while moving puts it back without saving', fakeAsync(() => {
     setup([video(1, 'free'), video(2, 'free')]);
     dialog.pick(byId(1));
-    nav.setDpadActions.calls.mostRecent().args[0].down!();
-    const back = nav.setBackAction.calls.mostRecent().args[0]!;
-    back();
+    press('ArrowDown');
+    escape();
     expect(dialog.channel.videoIds).toEqual([1, 2]);
     expect(dialog.moving).toBeNull();
     expect(ref.close).not.toHaveBeenCalled();
@@ -153,11 +160,11 @@ describe('ChannelDialog', () => {
     expect(dialog.error).toContain('Couldn’t save');
   }));
 
-  it('B closes with the channel as saved', fakeAsync(() => {
+  it('Escape closes with the channel as saved', fakeAsync(() => {
     setup([video(1, 'free'), video(2, 'free')]);
     dialog.toggle('autoAddFree');
     flush();
-    nav.setBackAction.calls.mostRecent().args[0]!();
+    escape();
     expect(ref.close).toHaveBeenCalledWith(jasmine.objectContaining({ autoAddFree: true }));
   }));
 });

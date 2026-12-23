@@ -1,10 +1,9 @@
 import { CommonModule } from '@angular/common';
-import { Component, Inject, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { Component, Inject, OnDestroy, OnInit } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { Observable, Subject, takeUntil } from 'rxjs';
-import { Direction, GamepadNavigationService } from '../../services/gamepad-navigation.service';
 import { GliderKeyboardComponent } from './glider-keyboard.component';
 
 export interface TextKeyboardSuggestion {
@@ -21,9 +20,9 @@ export interface TextKeyboardDialogData {
   // non-prose fields like stream keys and RTMP URLs.
   symbols?: boolean;
   // Adds a confirm key with this label (e.g. 'Done') to the keyboard's
-  // action row and swaps the header's "esc" chip for a "B · done" hint.
+  // action row and labels the header's "esc" chip with it.
   // Typing already writes straight into the caller's control, so closing
-  // - via the key, B, or the chip - always keeps what was entered.
+  // - via the key, Escape, or the chip - always keeps what was entered.
   doneLabel?: string;
   // Optional live results list, shown the same way SearchDialogComponent
   // shows its user-search matches - the caller (e.g. the podcast page's
@@ -37,7 +36,7 @@ export interface TextKeyboardDialogData {
 
 /**
  * Generic on-screen-keyboard dialog for a single text field - the same
- * glider keyboard, gamepad wiring, and (when the caller opts in via
+ * glider keyboard and (when the caller opts in via
  * suggestions$) live results list as SearchDialogComponent, but decoupled
  * from its user-search API call. Used wherever a page wants "the same
  * keyboard as the search icon" for a text input of its own (e.g. the
@@ -66,7 +65,7 @@ export interface TextKeyboardDialogData {
           tabindex="-1"
         />
         <button class="done-hint" *ngIf="data.doneLabel; else escBtn" (click)="close()">
-          <span class="pad-glyph">B</span>{{ data.doneLabel | lowercase }}
+          {{ data.doneLabel | lowercase }}
         </button>
         <ng-template #escBtn><button class="esc-btn" (click)="close()">esc</button></ng-template>
       </div>
@@ -79,11 +78,9 @@ export interface TextKeyboardDialogData {
         </div>
 
         <button
-          *ngFor="let item of results; let i = index"
+          *ngFor="let item of results"
           class="result-row"
-          [class.focused]="mode === 'results' && i === focusedIndex"
           (click)="selectSuggestion(item)"
-          (mouseenter)="focusedIndex = i; mode = 'results'"
         >
           <mat-icon class="result-icon">person</mat-icon>
           <span class="username">{{ item.label }}</span>
@@ -91,7 +88,7 @@ export interface TextKeyboardDialogData {
         </button>
       </div>
 
-      <app-glider-keyboard #keyboard [control]="data.control" [symbols]="!!data.symbols"
+      <app-glider-keyboard [control]="data.control" [symbols]="!!data.symbols"
         [doneLabel]="data.doneLabel ?? null" (done)="close()"></app-glider-keyboard>
     </div>
   `,
@@ -160,19 +157,6 @@ export interface TextKeyboardDialogData {
       flex-shrink: 0;
     }
 
-    .pad-glyph {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 18px;
-      height: 18px;
-      border-radius: 50%;
-      background: #e5484d;
-      color: #fff;
-      font-size: 0.65rem;
-      font-weight: 700;
-    }
-
     .divider {
       height: 1px;
       background: rgba(255,255,255,0.08);
@@ -206,7 +190,7 @@ export interface TextKeyboardDialogData {
       text-align: left;
       transition: background 0.1s;
 
-      &.focused {
+      &:hover, &:focus-visible {
         background: rgba(14, 82, 255, 0.25);
       }
     }
@@ -236,108 +220,19 @@ export interface TextKeyboardDialogData {
   `]
 })
 export class TextKeyboardDialogComponent implements OnInit, OnDestroy {
-  @ViewChild('keyboard') private keyboard!: GliderKeyboardComponent;
-
   results: TextKeyboardSuggestion[] = [];
-  focusedIndex = 0;
-  mode: 'keyboard' | 'results' = 'keyboard';
 
   private destroy$ = new Subject<void>();
 
   constructor(
     private ref: MatDialogRef<TextKeyboardDialogComponent>,
     @Inject(MAT_DIALOG_DATA) public data: TextKeyboardDialogData,
-    private gamepadNavigation: GamepadNavigationService,
   ) {}
 
-  // Same reasoning as SearchDialogComponent: clear whatever page element was
-  // gamepad-focused underneath before wiring our own overrides, so the
-  // first B press closes this dialog instead of dismissing that element's
-  // row first (see GamepadNavigationService.clearFocus() for the full
-  // explanation).
   ngOnInit() {
-    this.gamepadNavigation.clearFocus();
-
-    // stickOnly: true - identical to SearchDialogComponent. The stick
-    // drives the on-screen keyboard/results cursor; the D-pad is claimed
-    // but inert so it can't leak through to whatever's behind this dialog.
-    this.gamepadNavigation.setDpadActions({
-      up: () => this.handleDirection('up'),
-      down: () => this.handleDirection('down'),
-      left: () => this.handleDirection('left'),
-      right: () => this.handleDirection('right'),
-    }, { stickOnly: true });
-    this.gamepadNavigation.setActivateAction(() => {
-      this.handleActivate();
-      return true;
-    });
-    this.gamepadNavigation.setBackAction(() => {
-      this.close();
-      return true;
-    });
-
-    // Same LT/RT shortcut as SearchDialogComponent (see its ngOnInit for
-    // the full reasoning) - one-shot Delete/Space so the two most-used
-    // keys don't require navigating the stick down to the action row every
-    // time, on the map's existing LT=backward/RT=forward convention.
-    this.gamepadNavigation.setAuxButtonActions({
-      lt: () => this.keyboard?.activateKey(this.keyboard.ACTION_ROW, 1), // Delete
-      rt: () => this.keyboard?.activateKey(this.keyboard.ACTION_ROW, 0), // Space
-    });
-
     this.data.suggestions$?.pipe(takeUntil(this.destroy$)).subscribe(items => {
       this.results = items;
-      this.focusedIndex = Math.min(this.focusedIndex, Math.max(items.length - 1, 0));
-      if (items.length === 0) this.mode = 'keyboard';
     });
-  }
-
-  // Same keyboard<->results mode switching as SearchDialogComponent.
-  private handleDirection(dir: Direction): void {
-    if (this.mode === 'results') {
-      if (dir === 'down') {
-        if (this.focusedIndex === this.results.length - 1) {
-          this.mode = 'keyboard'; // wrap back to keyboard top
-        } else {
-          this.focusedIndex++;
-        }
-      } else if (dir === 'up') {
-        if (this.focusedIndex === 0) {
-          this.mode = 'keyboard';
-        } else {
-          this.focusedIndex--;
-        }
-      }
-      // left/right have no meaning in the results list - ignored
-      return;
-    }
-
-    // Keyboard mode
-    // Down from the action row (bottom) → land on first result
-    if (dir === 'down'
-        && this.keyboard?.cursor[0] === this.keyboard?.ACTION_ROW
-        && this.results.length > 0) {
-      this.mode = 'results';
-      this.focusedIndex = 0;
-      return;
-    }
-    // Up from the top row → land on last result (results sit above the keyboard)
-    if (dir === 'up'
-        && this.keyboard?.cursor[0] === 0
-        && this.results.length > 0) {
-      this.mode = 'results';
-      this.focusedIndex = this.results.length - 1;
-      return;
-    }
-    this.keyboard?.nav(dir);
-  }
-
-  private handleActivate(): void {
-    if (this.mode === 'results') {
-      if (this.results.length > 0) this.selectSuggestion(this.results[this.focusedIndex]);
-      return;
-    }
-    this.keyboard?.activateKey(this.keyboard.cursor[0], this.keyboard.cursor[1]);
   }
 
   selectSuggestion(item: TextKeyboardSuggestion): void {
@@ -353,10 +248,6 @@ export class TextKeyboardDialogComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
-    this.gamepadNavigation.clearDpadActions();
-    this.gamepadNavigation.clearActivateAction();
-    this.gamepadNavigation.setBackAction(null);
-    this.gamepadNavigation.clearAuxButtonActions();
     this.destroy$.next();
     this.destroy$.complete();
   }

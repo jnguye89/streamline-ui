@@ -61,13 +61,9 @@
   text-align: left;
   cursor: pointer;
 
-  // !important: beats the app-wide faint .gamepad-focused ring.
-  &:focus-visible,
-  &.gamepad-focused {
+  &:focus-visible {
     outline: none;
     box-shadow: 0 0 0 4px #fff !important;
-    // The app-wide focus grows items; inside the scrolling list that clips.
-    transform: none !important;
   }
 
   &--asked .inv-pill {
@@ -150,15 +146,4 @@
     font: inherit;
     cursor: pointer;
   }
-}
-
-.inv-cap {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border: 2px solid rgba(255, 255, 255, 0.82);
-  border-radius: 50%;
-  font-size: 13px;
-  font-weight: 700;
 }
