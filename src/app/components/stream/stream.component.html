@@ -1,4 +1,4 @@
-<div #previewStage class="preview-stage">
+<div #previewStage class="preview-stage" [class.preview-stage--call]="call.elapsed !== null" [class.preview-stage--busy]="call.active">
   <video
     #video
     class="primary-preview"
@@ -17,6 +17,8 @@
   >
     <mat-icon>fullscreen</mat-icon>
   </button>
+  <!-- The others in a call; RtcService puts a tile here for each. -->
+  <div id="remote-container" class="call-people"></div>
 </div>
 
 <ng-container *ngIf="mediaState$ | async as media">
@@ -79,7 +81,7 @@
   </div>
 </ng-container>
 
-<ng-container *ngIf="isReady">
+<ng-container *ngIf="isReady && !call.active">
   <div class="chat-overlay" aria-live="polite">
     <div
       class="chat-message"
@@ -121,6 +123,9 @@
 <div class="cam-scrim"></div>
 
 <div class="cam-chips">
+  <span class="cam-chip cam-chip--call" *ngIf="call.active" role="status">
+    <span class="cam-ic" [style.--ic]="icon('call')"></span>{{ callLabel }}
+  </span>
   <ng-container *ngIf="onAir; else notOnAir">
     <span class="cam-chip cam-chip--live" role="status">LIVE</span>
     <span class="cam-chip cam-chip--who">
@@ -128,18 +133,57 @@
     </span>
   </ng-container>
   <ng-template #notOnAir>
-    <span class="cam-chip"><span class="cam-ic" [style.--ic]="icon('go_live')"></span>Go live</span>
+    <span class="cam-chip" *ngIf="!call.active"><span class="cam-ic" [style.--ic]="icon('go_live')"></span>Go live</span>
   </ng-template>
 </div>
-<span class="cam-chip cam-chip--right" *ngIf="alsoLiveOn as names">
+<ng-container *ngIf="call.active">
+  <span class="cam-chip cam-chip--center call-time" role="timer" aria-live="off">
+    <span class="call-dot" [class.call-dot--waiting]="call.elapsed === null" aria-hidden="true"></span>
+    {{ call.elapsed ?? (call.status === 'starting' ? 'Connecting…' : call.people.length ? 'Ringing…' : 'No one here yet') }}
+  </span>
+  <div class="call-side">
+    <span class="cam-chip">
+      <span class="cam-ic" [style.--ic]="icon(call.kind === 'call' ? 'lock' : 'record')"></span>{{ callPrivacy }}
+    </span>
+    <span class="cam-chip call-person" *ngFor="let person of call.people; trackBy: trackPerson">
+      <span class="call-avatar" [style.background]="avatarColor(person.user)">
+        <img *ngIf="person.user.picture; else letter" [src]="person.user.picture" alt="" />
+        <ng-template #letter>{{ initial(person.user) }}</ng-template>
+      </span>
+      {{ person.user.username }}
+      <span class="call-status" [class.call-status--joined]="person.status === 'joined'">
+        {{ person.status === 'joined' ? 'Joined' : 'Ringing…' }}
+      </span>
+    </span>
+  </div>
+</ng-container>
+<span class="cam-chip cam-chip--right" *ngIf="!isOffAir && alsoLiveOn as names">
   <span class="cam-ic" [style.--ic]="icon('simulcast')"></span>Also live on {{ names }}
 </span>
 
 <div class="cam-dock">
   <ng-container *ngIf="isAuthenticated; else loginControl">
-    <!-- Before the start: who can watch. Saved with the live and given to its
-         recording; the live itself is open to everyone for now, and says so. -->
-    <div class="cam-box" *ngIf="!isLive">
+    <!-- Before the start, the panel follows the highlighted button: Go live has
+         When and Who can watch; Podcast and Call say who it is private to. -->
+    <p class="call-notice" *ngIf="callNotice && !call.active && !isLive" role="status">{{ callNotice }}</p>
+    <p class="call-notice" *ngIf="isWrappingUp && !isLive" role="status">Saving your live…</p>
+    <ng-container *ngIf="!isLive && !call.active" [ngSwitch]="highlightedAction">
+    <div class="cam-box" *ngSwitchCase="'podcast'">
+      <div class="cam-note cam-note--plain">
+        <span class="cam-ic" [style.--ic]="icon('lock')"></span>
+        <span><b>Private by default.</b> Records you. You can invite people once you are recording.
+          Saved to your profile as Private; you choose who can watch after.</span>
+      </div>
+    </div>
+    <div class="cam-box" *ngSwitchCase="'call'">
+      <div class="cam-note cam-note--plain cam-note--center">
+        <span class="cam-ic" [style.--ic]="icon('lock')"></span>
+        <span><b>Private.</b> Only you and the people you call. Not saved, and not shown on your profile.</span>
+      </div>
+    </div>
+    <!-- Who can watch is saved with the live and given to its recording; the
+         live itself is open to everyone for now, and says so. -->
+    <div class="cam-box" *ngSwitchDefault>
       <div class="cam-note cam-note--warn">
         <span class="cam-ic" [style.--ic]="icon('warning')"></span>
         <span *ngIf="whoCanWatch.visibility === 'free'; else labelled"><b>Public by default.</b> Everyone can watch this live.</span>
@@ -147,7 +191,7 @@
           <span><b>Everyone can watch this live for now.</b> Its recording is saved as {{ whoLabel }}.</span>
         </ng-template>
       </div>
-      <div class="cam-row" *ngIf="showWhen">
+      <div class="cam-row">
         <span class="cam-row__label">When</span>
         <div class="cam-row__opts">
           <button gamepadFocusable type="button" class="cam-opt cam-opt--on" aria-pressed="true">Now</button>
@@ -187,9 +231,10 @@
         </div>
       </ng-container>
     </div>
+    </ng-container>
 
     <!-- The live bar -->
-    <div class="cam-bar">
+    <div data-gamepad-line class="cam-bar">
       <div class="cam-group mode-group" role="group" aria-label="Video source (or press Y to cycle)">
         <button gamepadFocusable class="cam-seg mode-btn" type="button"
           [class.cam-seg--on]="displayMode === 'webcam'" [class.mode-btn--active]="displayMode === 'webcam'"
@@ -250,30 +295,43 @@
       <span class="cam-sep"></span>
 
       <!-- A private live needs the API's who-can-watch support first. -->
-      <button type="button" class="cam-private" disabled title="Private lives are coming soon">
-        <span class="cam-ic" [style.--ic]="icon('lock')"></span>Private<span class="cam-onoff">Off</span>
+      <button type="button" class="cam-private" [class.cam-private--on]="isPrivateChoice" disabled
+        [title]="isPrivateChoice ? 'Podcasts and calls are private' : 'Private lives are coming soon'">
+        <span class="cam-ic" [style.--ic]="icon('lock')"></span>Private<span class="cam-onoff">{{ isPrivateChoice ? 'On' : 'Off' }}</span>
       </button>
 
       <!-- s = skriin, always on; then the simulcast destinations -->
-      <span class="cam-circle cam-circle--on" title="Live on skriin">s</span>
+      <span class="cam-circle" [class.cam-circle--on]="!isOffAir" [class.cam-circle--dim]="isOffAir"
+        [title]="isOffAir ? 'Not live on skriin' : 'Live on skriin'">s</span>
       <ng-container *ngFor="let target of restreamTargets; trackBy: trackRestreamTarget">
         <button gamepadFocusable *ngIf="restreamState(target) as state"
           class="cam-circle restream-toggle" type="button"
           [ngClass]="'restream-toggle--' + target.platform"
-          [class.cam-circle--on]="state === 'on' || state === 'live'"
+          [class.cam-circle--on]="!isOffAir && (state === 'on' || state === 'live')"
+          [class.cam-circle--dim]="isOffAir"
           [class.restream-toggle--on]="state === 'on' || state === 'live'"
           [class.cam-circle--error]="state === 'error'"
           [class.restream-toggle--error]="state === 'error'"
           [class.restream-toggle--unavailable]="state === 'unavailable'"
           [attr.aria-pressed]="state === 'on' || state === 'live'"
           [attr.aria-label]="restreamLabel(target)" [title]="restreamLabel(target)"
-          [disabled]="state === 'unavailable' || isLive || isStarting"
+          [disabled]="state === 'unavailable' || isLive || isStarting || isOffAir"
           (click)="toggleRestream(target)">{{ target.letter }}</button>
       </ng-container>
     </div>
 
+    <!-- In a call: Invite people, End call -->
+    <div data-gamepad-line class="cam-actions cam-actions--live" *ngIf="call.active; else notInCall">
+      <button gamepadFocusable type="button" class="cam-pill" *ngIf="call.kind === 'call'"
+        [disabled]="call.status !== 'on'" (click)="openInvite()">
+        <span class="cam-ic" [style.--ic]="icon('invite')"></span>Invite people{{ call.people.length ? ' · ' + call.people.length : '' }}
+      </button>
+      <button gamepadFocusable type="button" class="cam-pill" [disabled]="call.status !== 'on'"
+        (click)="endCall()">{{ call.kind === 'call' ? 'End call' : 'Leave' }}</button>
+    </div>
+    <ng-template #notInCall>
     <!-- While live: Invite people, Ad breaks, Pause, End -->
-    <div class="cam-actions cam-actions--live" *ngIf="isLive; else setupActions">
+    <div data-gamepad-line class="cam-actions cam-actions--live" *ngIf="isLive; else setupActions">
       <button gamepadFocusable type="button" class="cam-pill" (click)="openInvite()">
         <span class="cam-ic" [style.--ic]="icon('invite')"></span>Invite people
       </button>
@@ -288,25 +346,29 @@
 
     <!-- Before the start: Go live, Podcast, Call -->
     <ng-template #setupActions>
-    <div class="cam-actions">
-      <button gamepadFocusable type="button" class="cam-action cam-action--live cam-action--here"
+    <div data-gamepad-line class="cam-actions">
+      <button #goLiveButton gamepadFocusable type="button" class="cam-action cam-action--live cam-action--here"
         aria-label="Go live"
-        (click)="resumeWebcam()"
-        [disabled]="isStarting || !isReady || previewState.status === 'error' || !mediaInput.snapshot.selection.videoDeviceId">
+        (focus)="highlightedAction = 'live'" (mouseenter)="highlightedAction = 'live'"
+        (click)="goLive()" [attr.aria-disabled]="!canGoLive">
         <span class="cam-ic" [style.--ic]="icon('go_live')"></span>
         <span class="cam-action__text">
           <span class="cam-action__title">{{ isStarting ? 'Starting…' : 'Go live' }}</span>
           <span class="cam-action__sub">Public by default</span>
         </span>
       </button>
-      <button gamepadFocusable type="button" class="cam-action" [disabled]="isStarting" (click)="goTo('/podcast')">
+      <button gamepadFocusable type="button" class="cam-action" [disabled]="isStarting"
+        (focus)="highlightedAction = 'podcast'" (mouseenter)="highlightedAction = 'podcast'"
+        (click)="startPodcast()">
         <span class="cam-ic" [style.--ic]="icon('mic')"></span>
         <span class="cam-action__text">
           <span class="cam-action__title">Podcast</span>
-          <span class="cam-action__sub">Record · private until you publish</span>
+          <span class="cam-action__sub">Record · private by default</span>
         </span>
       </button>
-      <button gamepadFocusable type="button" class="cam-action" [disabled]="isStarting" (click)="goTo('/call')">
+      <button gamepadFocusable type="button" class="cam-action" [disabled]="isStarting"
+        (focus)="highlightedAction = 'call'" (mouseenter)="highlightedAction = 'call'"
+        (click)="openCall()">
         <span class="cam-ic" [style.--ic]="icon('call')"></span>
         <span class="cam-action__text">
           <span class="cam-action__title">Call</span>
@@ -314,6 +376,7 @@
         </span>
       </button>
     </div>
+    </ng-template>
     </ng-template>
   </ng-container>
 
@@ -331,5 +394,5 @@
   <span class="cam-key"><span class="cam-cap">Y</span>Next layout</span>
   <span class="cam-key"><span class="cam-cap cam-cap--sq">LB</span>Mic</span>
   <span class="cam-key"><span class="cam-cap cam-cap--sq">RB</span>Audio</span>
-  <span class="cam-key" *ngIf="!isLive"><span class="cam-cap">B</span>Back to your profile</span>
+  <span class="cam-key" *ngIf="!isLive && !call.active"><span class="cam-cap">B</span>Back to your profile</span>
 </div>

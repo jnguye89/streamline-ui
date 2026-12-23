@@ -1,8 +1,9 @@
 import { CommonModule } from '@angular/common';
 import { AfterViewInit, Component, ElementRef, Inject, OnDestroy, OnInit, ViewChild } from '@angular/core';
-import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialogConfig, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { GamepadFocusableDirective } from '../../directives/gamepad-focusable.directive';
-import { Video } from '../../models/video.model';
+import { MyChannel, channelBlocker } from '../../models/channel.model';
+import { Video, isBusy, takeUpdate, videoSrc } from '../../models/video.model';
 import {
   BUY_PRICES,
   RENT_PRICES,
@@ -16,8 +17,28 @@ import {
   visibilityChange,
 } from '../../models/video-visibility.model';
 import { CompactCountPipe } from '../../pipes/compact-count.pipe';
+import { ChannelService } from '../../services/channel.service';
 import { Direction, GamepadNavigationService } from '../../services/gamepad-navigation.service';
 import { VideoService } from '../../services/video.service';
+
+/** Why a video can't go on your channel, by channelBlocker's reason. */
+export const CHANNEL_BLOCKED = {
+  private: 'Private videos can’t be on your channel. Publish it first.',
+  rent_buy: 'Rent or buy videos can’t be on your channel.',
+  subscribers: 'Subscriber videos need a subscribers-only channel. Turn it on in Channel.',
+} as const;
+
+/** Full screen, over whatever page it's opened from. */
+export const VISIBILITY_DIALOG_CONFIG: MatDialogConfig = {
+  panelClass: 'full-panel', backdropClass: 'full-panel-backdrop', autoFocus: false,
+  width: '100vw', maxWidth: '100vw', height: '100vh', maxHeight: '100vh',
+};
+
+/** A new recording can take a moment to be playable. */
+const PREVIEW_RETRY_MS = 3000;
+const PREVIEW_RETRIES = 20;
+/** How often to look how saving or enhancing it is going. */
+const CHECK_MS = 5000;
 
 /**
  * Where each arrow goes in the cross. Spelled out, as finding the nearest by
@@ -35,6 +56,8 @@ export interface VisibilityDialogData {
   video: Video;
   /** Open on the prices (RT on a card) instead of the list. */
   prices?: boolean;
+  /** It was just recorded: ask who can watch the replay. */
+  replay?: { kind: 'live' | 'podcast' };
 }
 
 /**
@@ -42,6 +65,9 @@ export interface VisibilityDialogData {
  * Private, and the four other types around it where the arrows point. A saves a
  * type and closes; Rent or buy saves, then shows the prices. Every price press
  * saves by itself. Closes with 'delete' when Y is held.
+ *
+ * Right after a live or podcast it asks about the replay instead, and picking a type
+ * keeps it open so the video can also go on your channel; A on the picked one closes.
  */
 @Component({
   selector: 'app-visibility-dialog',
@@ -64,16 +90,28 @@ export class VisibilityDialog implements OnInit, AfterViewInit, OnDestroy {
   error: string | null = null;
   /** "8 m", once the video's length is known. */
   length = '';
+  readonly replay: VisibilityDialogData['replay'];
+  private startingEnhance = false;
+  private channel: MyChannel | null = null;
+  private savingChannel = false;
+  private seconds = 0;
+  private previewRetries = 0;
+  private previewTimer: ReturnType<typeof setTimeout> | undefined;
+  private checkTimer: ReturnType<typeof setTimeout> | undefined;
+  private closed = false;
+  readonly src = videoSrc;
   @ViewChild('preview') private preview!: ElementRef<HTMLVideoElement>;
 
   constructor(
     private readonly ref: MatDialogRef<VisibilityDialog, 'delete'>,
     private readonly videos: VideoService,
+    private readonly channels: ChannelService,
     private readonly gamepadNav: GamepadNavigationService,
     private readonly host: ElementRef<HTMLElement>,
     @Inject(MAT_DIALOG_DATA) data: VisibilityDialogData,
   ) {
     this.video = data.video;
+    this.replay = data.replay;
     this.view = data.prices ? 'prices' : 'list';
     // Escape is B here (back one step), so Material mustn't also close on it.
     this.ref.disableClose = true;
@@ -91,11 +129,14 @@ export class VisibilityDialog implements OnInit, AfterViewInit, OnDestroy {
         rb: () => this.choose(VISIBILITY_KEYS.rb),
         lt: () => this.choose(VISIBILITY_KEYS.lt),
         rt: () => this.choose(VISIBILITY_KEYS.rt),
+        x: () => this.toggleChannel(),
         y: () => this.play(),
       },
       { y: () => this.delete() },
     );
     this.bindArrows();
+    this.loadChannel();
+    this.keepUp();
   }
 
   ngAfterViewInit(): void {
@@ -103,9 +144,29 @@ export class VisibilityDialog implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    clearTimeout(this.previewTimer);
+    clearTimeout(this.checkTimer);
+    this.closed = true;
     this.gamepadNav.setBackAction(null);
     this.gamepadNav.clearAuxButtonActions();
     this.gamepadNav.clearDpadActions();
+  }
+
+  /** Follows a video that's still saving or being enhanced. Everything but playing works meanwhile. */
+  private keepUp(): void {
+    clearTimeout(this.checkTimer);
+    if (this.closed || !isBusy(this.video)) return;
+    this.checkTimer = setTimeout(() => {
+      this.videos.getVideoById(this.video.id).subscribe({
+        next: (latest) => {
+          const wasSaving = this.video.savingSince;
+          if (latest) takeUpdate(this.video, latest);
+          if (wasSaving && !this.video.savingSince) this.error = null;
+          this.keepUp();
+        },
+        error: () => this.keepUp(),
+      });
+    }, CHECK_MS);
   }
 
   /** Rent or buy shows the prices it has, or the ones it would start with. */
@@ -113,8 +174,104 @@ export class VisibilityDialog implements OnInit, AfterViewInit, OnDestroy {
     return value === 'rent_buy' ? formatPrices(visibilityChange(this.video, 'rent_buy')) : fallback;
   }
 
-  /** "Today", "Yesterday", "15 Nov". */
+  get title(): string {
+    if (this.view === 'prices') return 'Rent or buy: your price';
+    if (!this.replay) return 'Who can watch';
+    const saved = VIDEO_VISIBILITY_OPTIONS.find((o) => o.value === this.video.visibility)?.label;
+    return `${saved ? `Saved as ${saved}. ` : ''}Who can watch the replay?`;
+  }
+
+  get onChannel(): boolean {
+    return !!this.channel?.videoIds.includes(this.video.id);
+  }
+
+  private loadChannel(): void {
+    this.channels.getMine().subscribe({
+      next: (channel) => {
+        if (!this.savingChannel) this.channel = channel;
+      },
+      error: () => undefined,
+    });
+  }
+
+  /** X: put the video on your channel, or take it off. */
+  toggleChannel(): void {
+    const { channel, video } = this;
+    if (this.view !== 'list' || this.saving || this.savingChannel) return;
+    this.error = null;
+    if (!channel) {
+      this.error = 'Couldn’t load your channel. Try again.';
+      this.loadChannel();
+      return;
+    }
+    const on = this.onChannel;
+    const blocker = on ? null : channelBlocker(video, channel.subscribersOnly);
+    if (blocker) {
+      this.error = CHANNEL_BLOCKED[blocker];
+      return;
+    }
+    this.savingChannel = true;
+    this.channels
+      .update({
+        videoIds: on ? channel.videoIds.filter((id) => id !== video.id) : [...channel.videoIds, video.id],
+        durations: !on && !video.durationSeconds && this.seconds ? { [video.id]: this.seconds } : {},
+      })
+      .subscribe({
+        next: (saved) => {
+          this.savingChannel = false;
+          this.channel = saved;
+        },
+        error: () => {
+          this.savingChannel = false;
+          this.error = 'Couldn’t change your channel. Try again.';
+        },
+      });
+  }
+
+  /** Cleans up its sound and picture on the server, or tries again after that failed. */
+  enhance(): void {
+    if (!this.canEnhance) return;
+    this.startingEnhance = true;
+    this.error = null;
+    this.videos.enhance(this.video.id).subscribe({
+      next: ({ enhancement }) => {
+        this.startingEnhance = false;
+        this.video.enhancement = enhancement;
+        this.keepUp();
+      },
+      error: () => {
+        this.startingEnhance = false;
+        this.error = 'Couldn’t start enhancing it. Try again.';
+      },
+    });
+  }
+
+  get canEnhance(): boolean {
+    const { enhancement } = this.video;
+    return !this.startingEnhance && (enhancement === 'none' || enhancement === 'failed');
+  }
+
+  get enhanceLabel(): string {
+    if (this.startingEnhance) return 'Starting…';
+    switch (this.video.enhancement) {
+      case 'waiting': return this.video.savingSince ? 'It’ll be enhanced once it’s saved' : 'Waiting to be enhanced';
+      case 'running': return 'Enhancing… It can take a few minutes';
+      case 'done': return 'Enhanced: clearer sound, steadier picture';
+      case 'failed': return 'Couldn’t enhance it. Try again';
+      default: return 'Enhance video: clearer sound, steadier picture';
+    }
+  }
+
+  onPreviewError(video: HTMLVideoElement): void {
+    if (!this.replay || this.previewRetries >= PREVIEW_RETRIES) return;
+    this.previewRetries++;
+    clearTimeout(this.previewTimer);
+    this.previewTimer = setTimeout(() => video.load(), PREVIEW_RETRY_MS);
+  }
+
+  /** "Just now" for a replay, "Today", "Yesterday", "15 Nov". */
   get date(): string {
+    if (this.replay) return 'Just now';
     const made = new Date(this.video.createdAt ?? '');
     if (isNaN(made.getTime())) return '';
     const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -128,6 +285,7 @@ export class VisibilityDialog implements OnInit, AfterViewInit, OnDestroy {
 
   onMetadata(seconds: number): void {
     if (!isFinite(seconds) || seconds <= 0) return;
+    this.seconds = seconds;
     const minutes = Math.round(seconds / 60);
     if (seconds < 60) this.length = `${Math.round(seconds)} s`;
     else if (minutes < 60) this.length = `${minutes} m`;
@@ -137,6 +295,10 @@ export class VisibilityDialog implements OnInit, AfterViewInit, OnDestroy {
   play(): void {
     const el = this.preview?.nativeElement;
     if (!el) return;
+    if (this.video.savingSince) {
+      this.error = 'Still saving. You can play it once it’s ready.';
+      return;
+    }
     if (el.paused) void el.play()?.catch(() => undefined);
     else el.pause();
   }
@@ -153,10 +315,11 @@ export class VisibilityDialog implements OnInit, AfterViewInit, OnDestroy {
     if (this.saving) return;
     const done = () => {
       if (value === 'rent_buy') this.show('prices');
-      else this.ref.close();
+      else if (!this.replay) this.ref.close();
     };
     if (this.video.visibility === value) {
-      done();
+      if (this.replay && value !== 'rent_buy') this.ref.close();
+      else done();
       return;
     }
     this.save(visibilityChange(this.video, value), done);
@@ -187,6 +350,8 @@ export class VisibilityDialog implements OnInit, AfterViewInit, OnDestroy {
       next: ({ visibility, rentPriceCents, buyPriceCents }) => {
         this.saving = false;
         Object.assign(this.video, { visibility, rentPriceCents, buyPriceCents });
+        // That can take it off your channel, or add it.
+        this.loadChannel();
         done?.();
       },
       error: () => {
@@ -222,7 +387,17 @@ export class VisibilityDialog implements OnInit, AfterViewInit, OnDestroy {
 
   private move(direction: Direction): void {
     const root = this.host.nativeElement;
-    const from = root.querySelector<HTMLElement>('.gamepad-focused')?.dataset['visibility'] as VideoVisibility | undefined;
+    const enhance = root.querySelector<HTMLElement>('.who-enhance');
+    const focused = root.querySelector<HTMLElement>('.gamepad-focused');
+    if (enhance && focused === enhance) {
+      if (direction === 'up') this.gamepadNav.requestFocus(root.querySelector<HTMLElement>('[data-visibility="rent_buy"]')!);
+      return;
+    }
+    const from = focused?.dataset['visibility'] as VideoVisibility | undefined;
+    if (enhance && from === 'rent_buy' && direction === 'down') {
+      this.gamepadNav.requestFocus(enhance);
+      return;
+    }
     if (!from) {
       this.focusCurrent();
       return;

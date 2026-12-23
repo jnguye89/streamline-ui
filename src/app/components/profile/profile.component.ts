@@ -9,7 +9,7 @@ import { MatTooltipModule } from "@angular/material/tooltip";
 import { MatButtonModule } from "@angular/material/button";
 import { MatDialog } from "@angular/material/dialog";
 import { FlexLayoutModule } from "@angular/flex-layout";
-import { concatMap, first, Subject, tap } from "rxjs";
+import { concatMap, first, Subject, takeUntil, tap, timer } from "rxjs";
 import { CommonModule } from "@angular/common";
 import { ActivatedRoute, Router } from "@angular/router";
 import { PlayerStateService } from "../../state/player-state.service";
@@ -24,14 +24,17 @@ import { RouterLink } from "@angular/router";
 import { UserService } from "../../services/user.service";
 import { VideoOptionsDialog } from "./video-options.dialog";
 import { MatSnackBar, MatSnackBarModule } from "@angular/material/snack-bar";
-import { Video } from "../../models/video.model";
+import { Video, isBusy, takeUpdate } from "../../models/video.model";
 import { VIDEO_VISIBILITY_OPTIONS, VISIBILITY_KEYS, VideoVisibility, formatPrices, visibilityChange } from "../../models/video-visibility.model";
-import { VisibilityDialog } from "./visibility.dialog";
+import { CHANNEL_BLOCKED, VISIBILITY_DIALOG_CONFIG, VisibilityDialog } from "./visibility.dialog";
 import { AccountMenuService } from "../../services/account-menu.service";
 import { UserAvatarComponent } from "../user-avatar/user-avatar.component";
 import { ChannelService } from "../../services/channel.service";
 import { MyChannel, channelBlocker } from "../../models/channel.model";
 import { ChannelDialog, ChannelDialogData } from "./channel.dialog";
+
+/** How often to look at videos that are still saving or being enhanced. */
+const CHECK_MS = 10_000;
 
 @Component({
   selector: "app-profile",
@@ -156,6 +159,18 @@ export class ProfileComponent implements OnInit, OnDestroy {
     void this.router.navigate(['/profile', username], { replaceUrl: true, queryParamsHandling: 'preserve' });
   }
 
+  private keepUp(): void {
+    timer(CHECK_MS, CHECK_MS).pipe(takeUntil(this.destroy$)).subscribe(() => {
+      for (const video of this.videos as Video[]) {
+        if (!isBusy(video)) continue;
+        this.videoService.getVideoById(video.id).pipe(first()).subscribe({
+          next: latest => { if (latest) takeUpdate(video, latest); },
+          error: () => { },
+        });
+      }
+    });
+  }
+
   private load(): void {
     // Y plays the focused video, holding Y deletes it (after asking).
     this.deviceAuth.user$.pipe(first()).subscribe(user => {
@@ -168,6 +183,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
 
     if (this.isOwnProfile) {
       this.bindOwnerButtons();
+      this.keepUp();
     } else {
       // Viewer key line: X Like, B Back to the video.
       this.gamepadNavigation.setAuxButtonActions({ x: () => this.likeFocusedVideo() });
@@ -301,13 +317,8 @@ export class ProfileComponent implements OnInit, OnDestroy {
     const on = channel.videoIds.includes(video.id);
     if (!on) {
       const blocker = channelBlocker(video, channel.subscribersOnly);
-      const why = {
-        private: 'Private videos can’t be on your channel. Publish it first.',
-        rent_buy: 'Rent or buy videos can’t be on your channel.',
-        subscribers: 'Subscriber videos need a subscribers-only channel. Turn it on in Channel.',
-      };
       if (blocker) {
-        this.snack.open(why[blocker], 'Dismiss', { duration: 5000 });
+        this.snack.open(CHANNEL_BLOCKED[blocker], 'Dismiss', { duration: 5000 });
         return;
       }
     }
@@ -362,6 +373,16 @@ export class ProfileComponent implements OnInit, OnDestroy {
     };
   }
 
+  // Next to who can watch: the sparkle once it's enhanced, and on your own how that's going.
+  enhancementChip(video: Video): { label: string; text: string } | null {
+    switch (video.enhancement) {
+      case 'waiting': return { label: 'Waiting to be enhanced', text: 'Waiting' };
+      case 'running': return { label: 'Enhancing', text: 'Enhancing…' };
+      case 'failed': return { label: 'Couldn’t enhance it', text: 'Failed' };
+      default: return video.processedPath ? { label: 'Enhanced', text: '' } : null;
+    }
+  }
+
   // One press of LB/RB/LT/RT: that type, or Private when it already is that
   // type (handoff mockup 02, whose key line then reads "Private").
   keyLabel(type: VideoVisibility): string {
@@ -401,12 +422,13 @@ export class ProfileComponent implements OnInit, OnDestroy {
   openVisibility(video: Video, prices = false): void {
     if (!this.canEdit) return;
     this.dialog.open(VisibilityDialog, {
-      panelClass: 'full-panel', backdropClass: 'full-panel-backdrop', autoFocus: false,
-      width: '100vw', maxWidth: '100vw', height: '100vh', maxHeight: '100vh', data: { video, prices },
+      ...VISIBILITY_DIALOG_CONFIG, data: { video, prices },
     }).afterClosed().pipe(first()).subscribe(result => {
       // The dialog took the controller buttons and focus; take them back.
       if (this.destroyed) return;
       this.bindOwnerButtons();
+      // X there changes your channel.
+      this.loadChannel();
       if (result === 'delete') this.deleteVideo(video);
       else this.focusCard(video);
     });

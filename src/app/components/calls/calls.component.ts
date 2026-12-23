@@ -107,9 +107,9 @@ export class CallsComponent implements OnInit, OnDestroy {
         this.users$ = this.userService.getUsers();
       });
 
-    this.rtm.incomingInvite$.subscribe(async ({ from, channel, media }) => {
+    this.rtm.incomingInvite$.pipe(takeUntil(this.destroy$)).subscribe(async ({ from, channel, media }) => {
       this.channelName = channel;
-      const accepted = await this.openIncomingModal(from, media);
+      const accepted = await this.openIncomingModal(from, media, channel);
 
       if (accepted) {
         const { appId, rtcToken } = await firstValueFrom(
@@ -122,7 +122,7 @@ export class CallsComponent implements OnInit, OnDestroy {
       }
     });
 
-    this.rtm.callSignals$.subscribe(async sig => {
+    this.rtm.callSignals$.pipe(takeUntil(this.destroy$)).subscribe(async sig => {
       const user = await firstValueFrom(this.userService.getAgoraUser(sig.from));
       let message;
       if (sig.type === 'CALL_CANCEL') {
@@ -146,10 +146,10 @@ export class CallsComponent implements OnInit, OnDestroy {
     this.router.navigate(['/login'], { queryParams: { returnUrl: this.router.url } });
   }
 
-  async openIncomingModal(from: string, media: 'audio' | 'video'): Promise<boolean> {
+  async openIncomingModal(from: string, media: 'audio' | 'video', channel: string): Promise<boolean> {
     const user = await firstValueFrom(this.userService.getAgoraUser(from));
     const ref = this.dialog.open(AcceptCallModal, {
-      data: { from: user.username, media },
+      data: { from: user.username, media, channel },
       disableClose: false,
     });
 
@@ -158,6 +158,8 @@ export class CallsComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
     (async () => {
       try {
         if (this.isConnected) {
@@ -165,9 +167,6 @@ export class CallsComponent implements OnInit, OnDestroy {
         }
       } catch (err) {
         console.error('Error during cleanup in ngOnDestroy', err);
-      } finally {
-        this.destroy$.next();
-        this.destroy$.complete();
       }
     })();
   }

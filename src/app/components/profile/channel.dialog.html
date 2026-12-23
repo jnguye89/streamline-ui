@@ -121,6 +121,6 @@
   <span class="ch-thumb">
     <img *ngIf="video.thumbnailUrl" [src]="video.thumbnailUrl" alt="" />
     <video *ngIf="!video.thumbnailUrl && video.source !== 'YOUTUBE'" muted playsinline preload="metadata"
-      [src]="(video.processedPath ?? video.videoPath) + '#t=0.1'" (loadedmetadata)="measure(video, $event)"></video>
+      [attr.src]="src(video)" (loadedmetadata)="measure(video, $event)"></video>
   </span>
 </ng-template>

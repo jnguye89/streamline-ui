@@ -91,6 +91,9 @@ const FOCUS_CLASS = 'gamepad-focused';
 // keeps left/right movement inside a row instead of leaking out to
 // whatever's visually closest on the rest of the page.
 const GAMEPAD_ROW_SELECTOR = '[data-gamepad-row]';
+// Left/right stays inside these too, but B keeps the page's own back action
+// instead of dismissing the highlight (Live's and Podcast's bar and buttons).
+const GAMEPAD_LINE_SELECTOR = `${GAMEPAD_ROW_SELECTOR}, [data-gamepad-line]`;
 
 /**
  * Polls the Gamepad API and translates D-pad / left-stick / button input into
@@ -1000,9 +1003,9 @@ export class GamepadNavigationService implements OnDestroy {
    */
   private constrainToRow(candidates: HTMLElement[], direction: Direction): HTMLElement[] {
     if (direction !== 'left' && direction !== 'right') return candidates;
-    const row = this.currentEl?.closest(GAMEPAD_ROW_SELECTOR);
+    const row = this.currentEl?.closest(GAMEPAD_LINE_SELECTOR);
     if (!row) return candidates;
-    return candidates.filter((el) => el.closest(GAMEPAD_ROW_SELECTOR) === row);
+    return candidates.filter((el) => el.closest(GAMEPAD_LINE_SELECTOR) === row);
   }
 
   /**
