@@ -23,6 +23,11 @@ import {
   ChatMessage,
   RecordingSocketService,
 } from '../../services/socket/recording.service';
+import { AgoraService } from '../../services/agora/agora.service';
+import { CallOrchestratorService } from '../../services/agora/call-orchestrator.service';
+import { RtcService } from '../../services/agora/rtc.service';
+import { RtmService } from '../../services/agora/rtm.service';
+import { ReplayService } from '../../services/replay.service';
 import { StreamComponent } from './stream.component';
 
 const readyState: MediaInputState = {
@@ -65,7 +70,38 @@ const idlePreview: MediaPreviewState = {
   error: null,
 };
 
+/** What calls on the page talk to. */
+function callMocks() {
+  const rtc = Object.assign(jasmine.createSpyObj('RtcService', ['join', 'leave', 'replaceSource']), {
+    remoteUids$: new BehaviorSubject<number[]>([]),
+    left$: new Subject<void>(),
+  });
+  rtc.join.and.resolveTo();
+  rtc.leave.and.resolveTo();
+  rtc.replaceSource.and.resolveTo();
+  const rtm = Object.assign(
+    jasmine.createSpyObj('RtmService', ['sendInvite', 'sendAccept', 'sendDecline', 'sendCancel']),
+    { incomingInvite$: new Subject<object>(), callSignals$: new Subject<object>() },
+  );
+  for (const send of ['sendInvite', 'sendAccept', 'sendDecline', 'sendCancel']) rtm[send].and.resolveTo();
+  const orchestrator = jasmine.createSpyObj('CallOrchestratorService', ['initForUser', 'ensureSignedIn']);
+  orchestrator.initForUser.and.resolveTo();
+  return {
+    rtc,
+    rtm,
+    orchestrator,
+    providers: [
+      { provide: RtcService, useValue: rtc },
+      { provide: RtmService, useValue: rtm },
+      { provide: CallOrchestratorService, useValue: orchestrator },
+      { provide: ReplayService, useValue: { ask: () => Promise.resolve() } },
+      { provide: AgoraService, useValue: { createTokens: () => of({ appId: 'app', rtcToken: 't' }) } },
+    ],
+  };
+}
+
 describe('StreamComponent', () => {
+  let calls: ReturnType<typeof callMocks>;
   let fixture: ComponentFixture<StreamComponent>;
   let state$: BehaviorSubject<MediaInputState>;
   let preview$: BehaviorSubject<MediaPreviewState>;
@@ -142,7 +178,6 @@ describe('StreamComponent', () => {
       'ensureReady',
       'start',
       'stop',
-      'process',
     ]);
     streamService.ensureReady.and.returnValue(
       of({
@@ -159,7 +194,12 @@ describe('StreamComponent', () => {
     userService = jasmine.createSpyObj<UserService>('UserService', [
       'getStreamKeys',
       'setStreamKeyEnabled',
+      'getAgoraUser',
     ]);
+    userService.getAgoraUser.and.callFake((id) =>
+      of({ auth0UserId: 'a', username: `user${id}`, agoraUserId: Number(id) }),
+    );
+    calls = callMocks();
     userService.setStreamKeyEnabled.and.returnValue(of({} as StreamKeyPayload));
     userService.getStreamKeys.and.returnValue(
       of([{ platform: StreamPlatform.TWITCH, streamKey: 'live_123' }]),
@@ -174,6 +214,7 @@ describe('StreamComponent', () => {
     await TestBed.configureTestingModule({
       imports: [StreamComponent],
       providers: [
+        ...calls.providers,
         { provide: DeviceAuthService, useValue: auth },
         { provide: MediaInputService, useValue: mediaInput },
         { provide: RtcStreamService, useValue: rtc },
@@ -182,7 +223,7 @@ describe('StreamComponent', () => {
         { provide: SeoService, useValue: { setTags: () => undefined } },
         {
           provide: Router,
-          useValue: { url: '/stream', navigate: () => Promise.resolve(true) },
+          useValue: { url: '/stream', getCurrentNavigation: () => null, navigate: () => Promise.resolve(true) },
         },
         { provide: MatDialog, useValue: { open: jasmine.createSpy('open') } },
         { provide: UserService, useValue: userService },
@@ -480,6 +521,37 @@ describe('StreamComponent', () => {
     expect(mediaInput.startPreview).toHaveBeenCalled();
   });
 
+  describe('ending a live', () => {
+    let ask: jasmine.Spy;
+    let done: () => void;
+
+    beforeEach(() => {
+      ask = spyOn(TestBed.inject(ReplayService), 'ask').and.returnValue(new Promise((resolve) => (done = resolve)));
+      mediaInput.startPreview.and.resolveTo(null);
+    });
+
+    it('asks who can watch the replay, and starts nothing new until that is done', async () => {
+      const page = fixture.componentInstance;
+      streamService.stop.and.resolveTo({ filename: 'a.mp4', videoId: 7 });
+      const ended = page.stopWebcam();
+      for (let i = 0; i < 5 && !ask.calls.any(); i++) await new Promise((resolve) => setTimeout(resolve));
+      expect(ask.calls.mostRecent().args.slice(0, 2)).toEqual([{ filename: 'a.mp4', videoId: 7 }, 'live']);
+      expect(page.canGoLive).toBeFalse();
+      await page.resumeWebcam();
+      expect(streamService.start).not.toHaveBeenCalled();
+      done();
+      await ended;
+      expect(page.isWrappingUp).toBeFalse();
+    });
+
+    it('does not ask when the live could not be ended', async () => {
+      streamService.stop.and.rejectWith(new Error('offline'));
+      await fixture.componentInstance.stopWebcam();
+      expect(ask).not.toHaveBeenCalled();
+      expect(fixture.componentInstance.isWrappingUp).toBeFalse();
+    });
+  });
+
   it('stops the backend even when Agora unpublish fails', async () => {
     rtc.stopPublish.and.rejectWith(new Error('Agora unavailable'));
 
@@ -742,18 +814,202 @@ describe('StreamComponent', () => {
       const on = () =>
         Array.from(box().querySelectorAll('[aria-pressed="true"]')).map((b) => b.textContent?.trim());
 
-      it('offers the four types, starts on Free, and hides When', () => {
+      const highlight = (title: string) => {
+        const button = Array.from(
+          fixture.nativeElement.querySelectorAll('.cam-action') as NodeListOf<HTMLElement>,
+        ).find((b) => b.querySelector('.cam-action__title')?.textContent?.trim() === title)!;
+        button.dispatchEvent(new Event('focus'));
+        fixture.detectChanges();
+        return button;
+      };
+
+      it('offers When and the four types, starting on Now and Free', () => {
         const names = Array.from(box().querySelectorAll('.who-opt')).map((b) => b.textContent?.trim());
         expect(names).toEqual(['Free', 'Free with ads', 'Subscribers', 'Rent or buy']);
-        expect(on()).toEqual(['Free']);
+        expect(on()).toEqual(['Now', 'Free']);
         expect(box().textContent).toContain('Public by default');
-        expect(box().textContent).not.toContain('When');
-        expect(box().textContent).not.toContain('Tomorrow');
+        expect(box().textContent).toContain('When');
+      });
+
+      it('shows When and Who can watch only for Go live', () => {
+        highlight('Podcast');
+        expect(box().textContent).toContain('Private by default.');
+        expect(box().textContent).toContain('you choose who can watch after');
+        const bar = fixture.nativeElement.querySelector('.cam-bar') as HTMLElement;
+        expect(bar.querySelector('.cam-private')?.textContent).toContain('On');
+        expect(bar.querySelector('.cam-circle--on')).toBeNull();
+        expect(box().querySelector('.cam-row')).toBeNull();
+
+        highlight('Call');
+        expect(box().textContent).toContain('Only you and the people you call. Not saved');
+        expect(box().querySelector('.cam-row')).toBeNull();
+
+        highlight('Go live');
+        expect(box().querySelectorAll('.cam-row').length).toBe(2);
+        expect(bar.querySelector('.cam-private')?.textContent).toContain('Off');
+        expect(bar.querySelectorAll('.cam-circle--on').length).toBe(2);
+        expect(fixture.nativeElement.querySelectorAll('.cam-box').length).toBe(1);
+      });
+
+      it('Podcast starts recording on its own page and never goes live', () => {
+        const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+        highlight('Podcast').click();
+        expect(navigate).toHaveBeenCalledOnceWith(['/podcast'], { state: { startRecording: true } });
+        expect(rtc.startPublish).not.toHaveBeenCalled();
+        expect(streamService.start).not.toHaveBeenCalled();
+      });
+
+      it('focuses Go live first', () => {
+        const goLiveButton = fixture.nativeElement.querySelector('.cam-action--live');
+        expect(document.activeElement).toBe(goLiveButton);
+        expect(goLiveButton.disabled).toBeFalse();
+      });
+
+      it('does nothing on Go live until the page is ready', () => {
+        fixture.componentInstance.isReady = false;
+        fixture.detectChanges();
+        const button = highlight('Go live');
+        expect(button.getAttribute('aria-disabled')).toBe('true');
+        button.click();
+        expect(rtc.startPublish).not.toHaveBeenCalled();
+      });
+
+      describe('calls', () => {
+        const maya = { auth0UserId: 'm', username: 'maya.k', agoraUserId: 9 };
+        const settle = async () => {
+          for (let i = 0; i < 3; i++) await new Promise((resolve) => setTimeout(resolve));
+          fixture.detectChanges();
+        };
+        const text = () => fixture.nativeElement.textContent as string;
+        let open: jasmine.Spy;
+
+        beforeEach(() => {
+          open = TestBed.inject(MatDialog).open as jasmine.Spy;
+          mediaInput.startPreview.and.resolveTo(new MediaStream());
+          spyOn(fixture.componentInstance.videoElement.nativeElement, 'play').and.resolveTo();
+        });
+
+        async function callMaya() {
+          open.and.returnValue({ afterClosed: () => of({ user: maya, myUid: 42 }) });
+          highlight('Call').click();
+          await settle();
+        }
+
+        it('stays on the page, asks who, and rings them in a private channel', async () => {
+          const navigate = spyOn(TestBed.inject(Router), 'navigate');
+          await callMaya();
+          expect(navigate).not.toHaveBeenCalled();
+          const channel = calls.rtc.join.calls.mostRecent().args[1];
+          expect(channel).toMatch(/^call_/);
+          expect(calls.rtm.sendInvite).toHaveBeenCalledOnceWith(['9'], channel, 'video');
+          expect(calls.rtc.join).toHaveBeenCalledBefore(calls.rtm.sendInvite);
+          expect(text()).toContain('Private call · not saved');
+          expect(text()).toContain('Invite people · 1');
+        });
+
+        it('is never live, published or recorded', async () => {
+          await callMaya();
+          fixture.componentInstance.goLive();
+          await fixture.componentInstance.resumeWebcam();
+          expect(rtc.startPublish).not.toHaveBeenCalled();
+          expect(streamService.start).not.toHaveBeenCalled();
+          expect(fixture.nativeElement.querySelector('.cam-circle--on')).toBeNull();
+          expect(fixture.nativeElement.querySelector('.cam-chip--live')).toBeNull();
+        });
+
+        it('shows who joined, and returns to the buttons when they leave', async () => {
+          await callMaya();
+          calls.rtc.remoteUids$.next([9]);
+          fixture.detectChanges();
+          expect(text()).toContain('Joined');
+          expect(text()).toContain('0:00');
+          calls.rtc.remoteUids$.next([]);
+          calls.rtc.left$.next();
+          await settle();
+          expect(text()).toContain('Call ended.');
+          expect(fixture.nativeElement.querySelector('.cam-action--live')).not.toBeNull();
+        });
+
+        it('End call takes back what is still ringing', async () => {
+          await callMaya();
+          fixture.componentInstance.endCall();
+          await settle();
+          expect(calls.rtm.sendCancel).toHaveBeenCalledWith('9', jasmine.stringMatching(/^call_/));
+          expect(calls.rtc.leave).toHaveBeenCalled();
+          expect(fixture.componentInstance.call.active).toBeFalse();
+        });
+
+        it('ends when the only person says no', async () => {
+          await callMaya();
+          calls.rtm.callSignals$.next({ type: 'CALL_DECLINE', from: '9', channel: fixture.componentInstance.call.channel });
+          await settle();
+          expect(text()).toContain("maya.k can't take the call.");
+        });
+
+        it('does nothing when no one is picked', async () => {
+          open.and.returnValue({ afterClosed: () => of(undefined) });
+          highlight('Call').click();
+          await settle();
+          expect(calls.rtc.join).not.toHaveBeenCalled();
+          expect(fixture.componentInstance.call.active).toBeFalse();
+        });
+
+        it('puts the highlight back on Call when the pop-up is closed', async () => {
+          const closed = new Subject<undefined>();
+          open.and.returnValue({ afterClosed: () => closed });
+          const button = highlight('Call');
+          button.focus();
+          button.click();
+          button.blur();
+          closed.next(undefined);
+          expect(document.activeElement).toBe(button);
+        });
+
+        it('says so when the call cannot start', async () => {
+          calls.rtc.join.and.rejectWith(new Error('no'));
+          await callMaya();
+          expect(text()).toContain("Couldn't call maya.k.");
+          expect(fixture.componentInstance.call.active).toBeFalse();
+        });
+
+        it('sends the new picture when the camera is switched mid-call', async () => {
+          await callMaya();
+          mediaInput.refreshPrimaryVideo.and.resolveTo(new MediaStream());
+          await fixture.componentInstance.selectVideo('video-1');
+          expect(calls.rtc.replaceSource).toHaveBeenCalled();
+        });
+
+        it('answers a call here', async () => {
+          open.and.returnValue({ afterClosed: () => of(true), close: () => undefined });
+          calls.rtm.incomingInvite$.next({ from: '9', channel: 'call_x', media: 'video' });
+          await settle();
+          expect(calls.rtc.join.calls.mostRecent().args[1]).toBe('call_x');
+          expect(calls.rtm.sendAccept).toHaveBeenCalledWith('9', 'call_x', true);
+        });
+
+        it('turns calls away while live', async () => {
+          isLive$.next(true);
+          calls.rtm.incomingInvite$.next({ from: '9', channel: 'call_x', media: 'video' });
+          await settle();
+          expect(open).not.toHaveBeenCalled();
+          expect(calls.rtm.sendDecline).toHaveBeenCalledWith('9', 'call_x', 'busy');
+        });
+
+        it('stops ringing when they hang up first', async () => {
+          const closed = new Subject<boolean>();
+          open.and.returnValue({ afterClosed: () => closed, close: (v: boolean) => closed.next(v) });
+          calls.rtm.incomingInvite$.next({ from: '9', channel: 'call_x', media: 'video' });
+          await settle();
+          calls.rtm.callSignals$.next({ type: 'CALL_CANCEL', from: '9', channel: 'call_x' });
+          await settle();
+          expect(text()).toContain('user9 hung up.');
+          expect(calls.rtc.join).not.toHaveBeenCalled();
+        });
       });
 
       it('sends the choice when going live, and says the live is still open to everyone', async () => {
         press('Subscribers');
-        expect(on()).toEqual(['Subscribers']);
+        expect(on()).toEqual(['Now', 'Subscribers']);
         expect(box().textContent).toContain('Everyone can watch this live for now.');
         expect(box().textContent).toContain('saved as Subscribers');
         await goLive();
@@ -764,11 +1020,11 @@ describe('StreamComponent', () => {
 
       it('rent or buy shows the prices and always keeps one', async () => {
         press('Rent or buy');
-        expect(on()).toEqual(['Rent or buy', '$2.99', '$9.99']);
+        expect(on()).toEqual(['Now', 'Rent or buy', '$2.99', '$9.99']);
         press('Rent for $4.99');
         press('Buy for $9.99');
         press('Rent for $4.99');
-        expect(on()).toEqual(['Rent or buy', '$4.99']);
+        expect(on()).toEqual(['Now', 'Rent or buy', '$4.99']);
         expect(box().textContent).toContain('saved as Rent or buy · $4.99');
         await goLive();
         expect(streamService.start.calls.mostRecent().args[4]).toEqual({
@@ -948,7 +1204,6 @@ describe('StreamComponent screen/webcam role detection', () => {
       'ensureReady',
       'start',
       'stop',
-      'process',
     ]);
     streamService.ensureReady.and.returnValue(
       of({
@@ -970,6 +1225,7 @@ describe('StreamComponent screen/webcam role detection', () => {
     await TestBed.configureTestingModule({
       imports: [StreamComponent],
       providers: [
+        ...callMocks().providers,
         { provide: DeviceAuthService, useValue: auth },
         { provide: MediaInputService, useValue: mediaInput },
         { provide: RtcStreamService, useValue: rtc },
@@ -978,7 +1234,7 @@ describe('StreamComponent screen/webcam role detection', () => {
         { provide: SeoService, useValue: { setTags: () => undefined } },
         {
           provide: Router,
-          useValue: { url: '/stream', navigate: () => Promise.resolve(true) },
+          useValue: { url: '/stream', getCurrentNavigation: () => null, navigate: () => Promise.resolve(true) },
         },
         { provide: MatDialog, useValue: { open: jasmine.createSpy('open') } },
         {

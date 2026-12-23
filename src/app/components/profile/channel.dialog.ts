@@ -4,7 +4,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { first } from 'rxjs';
 import { ChannelService } from '../../services/channel.service';
-import { Video } from '../../models/video.model';
+import { Video, videoSrc } from '../../models/video.model';
 import { VIDEO_VISIBILITY_OPTIONS } from '../../models/video-visibility.model';
 import {
   channelBlocker,
@@ -134,6 +134,8 @@ export class ChannelDialog implements OnInit {
     const seconds = this.lengths[video.id];
     return seconds ? formatClock(seconds) : '–:––';
   }
+
+  readonly src = videoSrc;
 
   measure(video: Video, event: Event): void {
     const seconds = (event.target as HTMLVideoElement).duration;

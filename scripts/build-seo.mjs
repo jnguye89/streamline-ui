@@ -105,8 +105,8 @@ const guideCards = (guides) =>
     .join('')}</ul>`;
 
 const CTA = `<div class="box">
-<p><strong>Try skriin free.</strong> Watch at skriin.com in any browser, or go live from your iPhone with the free skriin ai tv app. When you want it on your TV, get the box.</p>
-<p><a href="/">Watch now on skriin.com</a> · <a href="${SITE.store}">Get the skriin ai tv box</a></p>
+<p><strong>Try skriin free.</strong> Watch at skriin.com in any browser, or go live from your iPhone with the free skriin ai TV app. When you want it on your TV, get the box.</p>
+<p><a href="/">Watch now on skriin.com</a> · <a href="${SITE.store}">Get the skriin ai TV box</a></p>
 </div>`;
 
 function page({ path, title, description, body, ld, noindex = false }) {
@@ -141,7 +141,7 @@ ${noindex ? '' : `<link rel="canonical" href="${canonical}">`}
 </head>
 <body>
 <header><div class="wrap">
-<a class="brand" href="/features">skriin ai tv</a>
+<a class="brand" href="/features">skriin ai TV</a>
 <nav aria-label="Main"><a href="/features">How it works</a><a href="/guides">Guides</a><a href="/">Watch</a><a class="cta" href="${SITE.store}">Get the box</a></nav>
 </div></header>
 <main class="wrap">
@@ -226,7 +226,7 @@ writeFileSync(
   page({
     path: '/404',
     noindex: true,
-    title: 'Page not found | skriin ai tv',
+    title: 'Page not found | skriin ai TV',
     description: "This page doesn't exist.",
     body: `<h1>Page not found</h1><p class="lede">That page doesn't exist, or it moved.</p>
 <p><a href="/">Watch on skriin.com</a> · <a href="/features">How skriin works</a> · <a href="/guides">Guides</a></p>`,

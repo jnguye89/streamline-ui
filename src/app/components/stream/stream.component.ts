@@ -23,12 +23,13 @@ import {
   firstValueFrom,
   take,
   takeUntil,
+  tap,
 } from "rxjs";
 import { DeviceAuthService } from "../../services/device-auth.service";
 import { ChatColorPipe } from "../../pipes/chat-color.pipe";
 import { MediaInputService } from "../../services/media-input.service";
 import { RtcStreamService } from "../../services/agora/rtc-stream.service";
-import { StreamService } from "../../services/stream.service";
+import { SavedRecording, StreamService } from "../../services/stream.service";
 import { UserService } from "../../services/user.service";
 import { AgeService, MIN_GO_LIVE_AGE } from "../../services/age.service";
 import { BirthdayPromptService } from "../../services/birthday-prompt.service";
@@ -49,8 +50,16 @@ import {
   ChatMessage,
   RecordingSocketService,
 } from "../../services/socket/recording.service";
-import { ConfirmEndStreamDialog } from "../dialogs/confirm-stream.dialog";
-import { InvitePeopleDialog } from "../dialogs/invite-people.dialog";
+import { wasPressed } from "../../models/pressed-navigation";
+import { ReplayService } from "../../services/replay.service";
+import { CallChoice, InvitePeopleData, InvitePeopleDialog } from "../dialogs/invite-people.dialog";
+import { AcceptCallModal } from "../calls/accept-call.components";
+import { Auth0User } from "../../models/auth0-user.model";
+import { CallOrchestratorService } from "../../services/agora/call-orchestrator.service";
+import { CallPerson, CallSessionService } from "../../services/agora/call-session.service";
+import { RtcService } from "../../services/agora/rtc.service";
+import { RtmService } from "../../services/agora/rtm.service";
+import { avatarColor } from "../../models/avatar-color";
 
 /**
  * Which video source(s) are currently feeding the stream. This mirrors the
@@ -94,6 +103,9 @@ const RESTREAM_LABELS: Record<RestreamState, (name: string) => string> = {
   error: (name) => `${name} restream failed`,
 };
 
+/** The buttons under the live bar; the highlighted one decides the panel above it. */
+type SetupAction = 'live' | 'podcast' | 'call';
+
 @Component({
   selector: "app-stream",
   standalone: true,
@@ -106,6 +118,7 @@ const RESTREAM_LABELS: Record<RestreamState, (name: string) => string> = {
     MatProgressSpinnerModule,
     ChatColorPipe,
   ],
+  providers: [CallSessionService],
   templateUrl: "./stream.component.html",
   styleUrl: "./stream.component.scss",
 })
@@ -113,6 +126,7 @@ export class StreamComponent
   implements OnInit, AfterViewInit, OnDestroy
 {
   private readonly dialog = inject(MatDialog);
+  private readonly replay = inject(ReplayService);
   private readonly destroy$ = new Subject<void>();
   private inputChangeQueue = Promise.resolve();
 
@@ -120,6 +134,16 @@ export class StreamComponent
   videoElement!: ElementRef<HTMLVideoElement>;
   @ViewChild('previewStage', { static: true })
   previewStageElement!: ElementRef<HTMLElement>;
+
+  /** Go live has the first focus, whenever the setup buttons appear. */
+  @ViewChild('goLiveButton') set goLiveButton(button: ElementRef<HTMLElement> | undefined) {
+    const el = button?.nativeElement;
+    if (el === this.goLiveElement) return;
+    this.goLiveElement = el;
+    // After this render: focusing changes the panel.
+    if (el) void Promise.resolve().then(() => el.isConnected && el.focus());
+  }
+  private goLiveElement: HTMLElement | undefined;
 
   readonly isAuthenticated$ = this.deviceAuth.isAuthenticated$;
   readonly isLive$ = this.rtcStreamService.isLive$;
@@ -142,8 +166,11 @@ export class StreamComponent
   chatMessages: (ChatMessage & { key: string })[] = [];
   chatText = '';
 
-  /** The When row (planned lives) is hidden until the API can plan one. */
-  readonly showWhen = false;
+  /**
+   * The last highlighted of Go live, Podcast and Call. It stays while the
+   * highlight is up in the panel or the bar, so the panel's choices can be reached.
+   */
+  highlightedAction: SetupAction = 'live';
   /** Who can watch, for the next live and its recording. No Private: the live itself is public. */
   readonly whoOptions = VIDEO_VISIBILITY_OPTIONS.filter((o) => o.value !== 'private');
   readonly rentPrices = RENT_PRICES;
@@ -177,6 +204,14 @@ export class StreamComponent
 
   private readonly chatMaxVisible = 12;
 
+  /** The first setup, so a call pressed meanwhile waits for the cameras. */
+  private setup: Promise<void> = Promise.resolve();
+  private myUid: number | undefined;
+  /** Someone is ringing us: their channel. */
+  private ringing: { channel: string; close: () => void } | null = null;
+  /** Call was pressed on the podcast page. */
+  private callWhenReady = false;
+
   constructor(
     private readonly streamService: StreamService,
     public readonly deviceAuth: DeviceAuthService,
@@ -187,7 +222,13 @@ export class StreamComponent
     private readonly userService: UserService,
     private readonly age: AgeService,
     private readonly birthdayPrompt: BirthdayPromptService,
-  ) {}
+    public readonly call: CallSessionService,
+    private readonly orchestrator: CallOrchestratorService,
+    private readonly rtc: RtcService,
+    private readonly rtm: RtmService,
+  ) {
+    this.callWhenReady = wasPressed(this.router, 'call');
+  }
 
   ngOnInit(): void {
     this.isAuthenticated$
@@ -195,7 +236,11 @@ export class StreamComponent
       .subscribe((isAuthenticated) => {
         this.isAuthenticated = isAuthenticated;
         if (isAuthenticated && !this.channelName) {
-          void this.init();
+          this.setup = this.init();
+          if (this.callWhenReady) {
+            this.callWhenReady = false;
+            void this.setup.then(() => this.openCall());
+          }
         } else if (!isAuthenticated) {
           void this.login();
         }
@@ -212,6 +257,19 @@ export class StreamComponent
     this.mediaState$
       .pipe(takeUntil(this.destroy$))
       .subscribe((media) => this.onMediaState(media));
+
+    this.rtm.incomingInvite$
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((invite) => void this.onInvite(invite.from, invite.channel, invite.media));
+    this.rtm.callSignals$.pipe(takeUntil(this.destroy$)).subscribe((signal) => {
+      // They hung up before we answered.
+      if (signal.type === 'CALL_CANCEL' && signal.channel === this.ringing?.channel) this.ringing.close();
+    });
+    this.call.ended$.pipe(takeUntil(this.destroy$)).subscribe((message) => {
+      this.callNotice = message;
+      // Hanging up closes the tracks the preview was showing.
+      void this.restorePreview();
+    });
   }
 
   icon(name: string): string {
@@ -278,16 +336,13 @@ export class StreamComponent
     return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
   }
 
-  /** Invite people into the live (handoff: live > Invite people). */
+  /** Invite people into the live or the call (handoff: live > Invite people). */
   openInvite(): void {
-    if (!this.channelName || !this.isLive) return;
-    this.dialog
-      .open(InvitePeopleDialog, {
-        panelClass: 'spotlight-panel',
-        autoFocus: false,
-        maxWidth: '94vw',
-        data: { channel: this.channelName },
-      });
+    if (this.call.status === 'on') {
+      this.openPeople({ channel: this.call.channel, call: this.call }).subscribe();
+    } else if (this.channelName && this.isLive) {
+      this.openPeople({ channel: this.channelName }).subscribe();
+    }
   }
 
   /** Pause keeps the live going but sends black and silence until resumed. */
@@ -305,8 +360,155 @@ export class StreamComponent
     }
   }
 
+  /** Podcast or Call is highlighted: the bar shows Private on and no live destinations. */
+  get isPrivateChoice(): boolean {
+    if (this.call.active) return this.call.kind !== 'live';
+    return !this.isLive && !this.isStarting && this.highlightedAction !== 'live';
+  }
+
+  /** Nothing goes live from here: in a call, or about to podcast or call. */
+  get isOffAir(): boolean {
+    return this.call.active || this.isPrivateChoice;
+  }
+
+  /** From End until you're done with "Who can watch the replay?": nothing new starts. */
+  isWrappingUp = false;
+
+  /** Go live stays focusable while the page sets up, so it can have the first focus. */
+  get canGoLive(): boolean {
+    return !this.isStarting && !this.isWrappingUp && !this.call.active && this.isReady &&
+      this.previewState.status !== 'error' && !!this.mediaInput.snapshot.selection.videoDeviceId;
+  }
+
+  goLive(): void {
+    if (this.canGoLive) void this.resumeWebcam();
+  }
+
+  /** Why the last call ended, when there is something to say. */
+  callNotice: string | null = null;
+
+  /** Call: pick someone, and the call opens right here. It is never live or recorded. */
+  openCall(): void {
+    if (this.isLive || this.isStarting || this.isWrappingUp || this.call.active) return;
+    this.callNotice = null;
+    this.openPeople({}).subscribe((choice) => {
+      if (choice) void this.startCall(choice);
+    });
+  }
+
+  private async startCall({ user, myUid }: CallChoice): Promise<void> {
+    await this.inCall(`Couldn't call ${user.username}. Try again.`, (stream) =>
+      this.call.start(myUid, user, stream),
+    );
+  }
+
+  /** Runs a call step with the page's own picture and sound. */
+  private async inCall(failure: string, enter: (stream: MediaStream) => Promise<void>): Promise<void> {
+    this.workflowError = null;
+    try {
+      await this.setup;
+      let stream = this.mediaInput.previewSnapshot.stream;
+      if (!stream || stream.getVideoTracks()[0]?.readyState === 'ended') {
+        if (!this.mediaInput.snapshot.selection.videoDeviceId) await this.mediaInput.initialize();
+        stream = await this.refreshPreview();
+      }
+      if (!stream) throw new Error('No preview stream is available.');
+      await this.mediaInput.resumeAudioContext();
+      if (this.destroyed || this.isLive || this.isStarting) return;
+      await enter(stream);
+    } catch {
+      this.workflowError = failure;
+    }
+  }
+
+  private async onInvite(from: string, channel: string, media: 'audio' | 'video'): Promise<void> {
+    if (channel === this.call.channel || channel === this.ringing?.channel) return;
+    const busy = () => this.isLive || this.isStarting || this.isWrappingUp || this.call.active || this.destroyed;
+    if (busy() || this.ringing) {
+      await this.rtm.sendDecline(from, channel, 'busy').catch(() => undefined);
+      return;
+    }
+    const ringing = { channel, cancelled: false, close: () => { ringing.cancelled = true; } };
+    this.ringing = ringing;
+    try {
+      const user = await firstValueFrom(this.userService.getAgoraUser(from));
+      if (ringing.cancelled || this.destroyed) return;
+      const ref = this.dialog.open(AcceptCallModal, { data: { from: user.username, media, channel } });
+      ringing.close = () => { ringing.cancelled = true; ref.close(false); };
+      const accepted = !!(await firstValueFrom(ref.afterClosed()));
+      if (ringing.cancelled) {
+        this.callNotice = `${user.username} hung up.`;
+      } else if (accepted && !busy() && this.myUid) {
+        const myUid = this.myUid;
+        this.callNotice = null;
+        await this.inCall("Couldn't join. Ask them to call again.", (stream) =>
+          this.call.join(myUid, channel, from, stream),
+        );
+      } else {
+        await this.rtm.sendDecline(from, channel, 'user-declined');
+      }
+    } catch {
+      this.workflowError = "Couldn't answer the call.";
+    } finally {
+      this.ringing = null;
+    }
+  }
+
+  endCall(): void {
+    void this.call.end();
+  }
+
+  /** Top left in a call: only call_ channels are calls; the rest are someone's podcast or live. */
+  get callLabel(): string {
+    return { call: 'Call', podcast: 'Guest on a podcast', live: 'Guest on a live' }[this.call.kind];
+  }
+
+  get callPrivacy(): string {
+    return {
+      call: 'Private call · not saved',
+      podcast: 'Being recorded',
+      live: 'Can be public · being recorded',
+    }[this.call.kind];
+  }
+
+  readonly avatarColor = avatarColor;
+
+  trackPerson(_: number, person: CallPerson): number {
+    return person.user.agoraUserId;
+  }
+
+  initial(user: Auth0User): string {
+    return (user.username?.[0] ?? 'U').toUpperCase();
+  }
+
+  private openPeople(data: InvitePeopleData) {
+    const opener = document.activeElement;
+    return this.dialog
+      .open<InvitePeopleDialog, InvitePeopleData, CallChoice>(InvitePeopleDialog, {
+        panelClass: 'spotlight-panel',
+        autoFocus: false,
+        maxWidth: '94vw',
+        data,
+      })
+      .afterClosed()
+      .pipe(
+        tap((choice) => {
+          // Back on the button it was opened from; a call brings its own buttons.
+          if (!choice && opener instanceof HTMLElement && opener.isConnected && opener !== document.body) {
+            opener.focus();
+          }
+        }),
+      );
+  }
+
   goTo(path: string): void {
     void this.router.navigate([path]);
+  }
+
+  /** Podcast: open the podcast page and start recording there. It never goes live. */
+  startPodcast(): void {
+    if (this.isWrappingUp) return;
+    void this.router.navigate(['/podcast'], { state: { startRecording: true } });
   }
 
   /**
@@ -501,6 +703,9 @@ export class StreamComponent
       );
       this.isReady = true;
       this.initializeChat();
+      // Be reachable: calls ring on this page.
+      this.myUid = token.agoraUid;
+      void this.orchestrator.initForUser(token.agoraUid).catch(() => undefined);
       this.loadMultistreamTargets();
     } catch (e) {
       this.mediaInput.stopPreview();
@@ -656,6 +861,7 @@ export class StreamComponent
           await this.rtcStreamService.replacePublishedVideo(stream);
           await this.syncPublishedAudio();
         }
+        if (this.call.active) await this.rtc.replaceSource(stream);
         this.mediaInput.commitPrimaryVideoRefresh();
         await this.renderPrimaryPreview(stream);
       } catch {
@@ -698,6 +904,7 @@ export class StreamComponent
           await this.rtcStreamService.replacePublishedVideo(stream);
           await this.syncPublishedAudio();
         }
+        if (stream && this.call.active) await this.rtc.replaceSource(stream);
         if (stream) this.mediaInput.commitPrimaryVideoRefresh();
         if (stream) await this.renderPrimaryPreview(stream);
       } catch {
@@ -729,7 +936,7 @@ export class StreamComponent
   }
 
   async resumeWebcam(): Promise<void> {
-    if (!this.channelName || this.isStarting) {
+    if (!this.channelName || this.isStarting || this.isWrappingUp || this.call.active) {
       return;
     }
 
@@ -764,16 +971,32 @@ export class StreamComponent
     }
   }
 
-  async stopWebcam(openDialog = true): Promise<void> {
-    if (!this.channelName) {
+  /** Ends the live, then (unless something went wrong) asks who can watch the replay. */
+  async stopWebcam(askAboutReplay = true): Promise<void> {
+    if (!this.channelName || this.isWrappingUp) {
       return;
     }
+    this.isWrappingUp = true;
+    try {
+      const saved = await this.endLive();
+      if (saved && askAboutReplay && !this.destroyed) {
+        await this.replay.ask(saved, 'live', () => !this.destroyed);
+        if (this.destroyed) return;
+        // It took the focus; take it back.
+        if (this.goLiveElement?.isConnected) this.goLiveElement.focus();
+      }
+    } finally {
+      this.isWrappingUp = false;
+    }
+  }
+
+  /** What was saved; null when the API couldn't end it. */
+  private async endLive(): Promise<SavedRecording | null> {
     this.restreamStatus.clear();
     this.multistreamError = null;
 
-    let response: { filename: string } | undefined;
+    let saved: SavedRecording | null = null;
     let stopFailed = false;
-    let backendStopFailed = false;
     let previewRestoreFailed = false;
     try {
       try {
@@ -782,10 +1005,9 @@ export class StreamComponent
         stopFailed = true;
       }
       try {
-        response = await this.streamService.stop(this.channelName);
+        saved = (await this.streamService.stop(this.channelName!)) ?? {};
       } catch {
         stopFailed = true;
-        backendStopFailed = true;
       }
     } finally {
       previewRestoreFailed = !(await this.restorePreview());
@@ -798,10 +1020,14 @@ export class StreamComponent
       this.workflowError =
         'The stream stopped, but the local preview could not be restarted. Review the selected inputs and retry.';
     }
-    if (openDialog && !backendStopFailed) this.showEndStreamDialog(response);
+    return saved;
   }
 
+  private destroyed = false;
+
   ngOnDestroy(): void {
+    this.destroyed = true;
+    this.ringing?.close();
     if (this.channelName) this.socket.leaveRoom(this.channelName);
     this.destroy$.next();
     this.destroy$.complete();
@@ -878,6 +1104,7 @@ export class StreamComponent
   }
 
   private async restorePreview(): Promise<boolean> {
+    if (this.destroyed) return false;
     try {
       return !!(await this.refreshPreview());
     } catch {
@@ -908,6 +1135,8 @@ export class StreamComponent
   private async handleInputChangeFailure(wasLive: boolean): Promise<void> {
     if (wasLive) {
       await this.stopWebcam(false);
+    } else if (this.call.active) {
+      await this.call.end();
     } else {
       this.mediaInput.stopPreview();
       this.clearVideoElement();
@@ -928,49 +1157,4 @@ export class StreamComponent
     this.inputChangeQueue = queued.catch(() => undefined);
     return queued;
   }
-
-  private showEndStreamDialog(response?: { filename: string }): void {
-    if (response?.filename) {
-      const dialogRef = this.dialog.open(ConfirmEndStreamDialog, {
-        data: {
-          title: 'Nice work.',
-          body:
-            'Your stream has been saved to your profile. Do you want to ' +
-            'automatically process your video?',
-          confirmBtnText: 'Process Video',
-          cancelBtnText: 'No Thanks',
-        },
-      });
-
-      dialogRef.afterClosed().subscribe((confirmed: boolean) => {
-        if (confirmed) {
-          void this.streamService.process(response.filename);
-          const progressDialog = this.dialog.open(ConfirmEndStreamDialog, {
-            data: {
-              title: 'Processing Started',
-              body:
-                'Your video is being processed. This can take a few minutes. ' +
-                'The video will show up in your profile when ready!',
-              confirmBtnText: 'OK',
-            },
-          });
-          const timeout = setTimeout(() => progressDialog.close(), 5000);
-          progressDialog.afterClosed().subscribe(() => clearTimeout(timeout));
-        }
-      });
-      return;
-    }
-
-    const dialogRef = this.dialog.open(ConfirmEndStreamDialog, {
-      data: {
-        title: 'Nice work.',
-        body:
-          "We're saving your stream; it'll land on your profile shortly. " +
-          'Go live again!',
-      },
-    });
-    const timeout = setTimeout(() => dialogRef.close(), 3000);
-    dialogRef.afterClosed().subscribe(() => clearTimeout(timeout));
-  }
-
 }

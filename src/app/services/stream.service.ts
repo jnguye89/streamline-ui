@@ -8,6 +8,12 @@ import { PublishResponse } from "../models/multistream.model";
 import { StreamPlatform } from "../models/stream-key.model";
 import { VideoVisibilityState } from "../models/video-visibility.model";
 
+/** What ending a live or podcast saved; empty when it wasn't recorded. */
+export interface SavedRecording {
+    filename?: string;
+    videoId?: number;
+}
+
 export type StreamUpdate = { id: number; phase: string; wowzaState?: string; errorMessage?: string; };
 
 @Injectable({ providedIn: 'root' })
@@ -48,19 +54,10 @@ export class StreamService {
         return firstValueFrom(this.http.put<PublishResponse>(`${this.apiUrl}/stream/publish`, { channelName, isStreaming, multistream, whoCanWatch }));
     }
 
-    async stopLive(channelName: string): Promise<void> {
-        this.stop$.next(); // kill heartbeat
-        return firstValueFrom(this.http.put<void>(`${this.apiUrl}/stream/publish`, { channelName, isStreaming: false }));
-    }
-
-    async stop(channelName?: string): Promise<{filename: string}> {
+    async stop(channelName?: string): Promise<SavedRecording> {
         console.log('in stream service stop, channel: ', channelName);
         this.stop$.next();
-        return await firstValueFrom<{filename: string}>(this.http.put<{filename: string}>(`${this.apiUrl}/stream/unpublish`, { channelName }));
-    }
-
-    async process(fileName: string): Promise<void>{
-        return await firstValueFrom(this.http.post<void>(`${this.apiUrl}/stream/process`, { fileName }));
+        return await firstValueFrom(this.http.put<SavedRecording>(`${this.apiUrl}/stream/unpublish`, { channelName }));
     }
 
     getLiveStreams(): Observable<LiveStream[]> {

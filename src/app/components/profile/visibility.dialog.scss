@@ -55,6 +55,16 @@
   &--prices { top: u(250); box-shadow: 0 0 0 u(4) rgba(255, 255, 255, 0.85); }
 }
 
+.who-saving {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: u(26);
+  font-weight: 500;
+}
+
 .who-private {
   position: absolute;
   left: 50%;
@@ -225,5 +235,25 @@
   white-space: nowrap;
 
   &:is(button) { cursor: pointer; }
-  &--off { opacity: 0.4; }
 }
+
+// Enhance video sits under Rent or buy, so errors go up top.
+.who-enhance {
+  position: absolute;
+  top: u(888);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 u(24);
+
+  &[aria-disabled='true'] { color: rgba(255, 255, 255, 0.6); cursor: default; }
+
+  &:focus-visible {
+    outline: none;
+    transform: translateX(-50%);
+    background-color: #fff !important;
+    box-shadow: none !important;
+    color: #111;
+  }
+}
+
+.who--list .who-error { top: u(172); }

@@ -12,45 +12,6 @@
     </div>
   </section>
 
-  <!-- ── User-picker panel (slides up above toolbar) ── -->
-  <div class="user-picker" *ngIf="showUserPicker">
-    <div class="user-picker__header">
-      <span class="user-picker__title">People</span>
-      <button class="user-picker__close" (click)="closeUserPicker()">
-        <mat-icon>close</mat-icon>
-      </button>
-    </div>
-
-    <button
-            type="button"
-            class="user-picker__search"
-            (click)="openPeopleSearch()">
-      <span class="user-picker__search-text" [class.placeholder]="!searchControl.value">{{ searchControl.value || 'Search users…' }}</span>
-    </button>
-
-    <div class="user-picker__list">
-      <label class="user"
-             *ngFor="let u of (filteredUsers$ | async)"
-             [class.self]="u.auth0UserId == (user$ | async)?.sub">
-        <input type="checkbox"
-               [(ngModel)]="selected[u.agoraUserId]"
-               [disabled]="u.auth0UserId == (user$ | async)?.sub || (!canSelect(u.agoraUserId) && !selected[u.agoraUserId])" />
-        <span class="user__avatar">{{ u.username[0] || 'U' }}</span>
-        <span class="user__name">{{ u.username }}</span>
-        <span class="user__presence" [class.online]="online(u.agoraUserId)"></span>
-      </label>
-    </div>
-
-    <div class="user-picker__footer">
-      <!-- <mat-slide-toggle [(ngModel)]="isVideo" [disabled]="isPodcast">Video</mat-slide-toggle> -->
-      <button mat-flat-button color="primary"
-              [disabled]="selectedCount === 0"
-              (click)="callSelected(); closeUserPicker()">
-        Call {{ selectedCount > 0 ? '(' + selectedCount + ')' : '' }}
-      </button>
-    </div>
-  </div>
-
   <!-- ── TV camera chrome (handoff 21_podcast_setup; recording: podcast_recording) ── -->
   <div class="cam-scrim"></div>
 
@@ -73,11 +34,11 @@
   </ng-container>
 
   <div class="cam-dock">
-    <div class="cam-box" *ngIf="!isRecording && !showUserPicker">
+    <div class="cam-box" *ngIf="!isRecording">
       <div class="cam-note cam-note--plain">
         <span class="cam-ic" [style.--ic]="icon('lock')"></span>
-        <span><b>Private until you publish it.</b> Records you and the people you invite.
-          Saved to your profile as Private; publish it there when you're ready.</span>
+        <span><b>Private by default.</b> Records you. You can invite people once you are recording.
+          Saved to your profile as Private; you choose who can watch after.</span>
       </div>
     </div>
 
@@ -152,11 +113,11 @@
         <span class="cam-ic" [style.--ic]="icon('mic')"></span>
         <span class="cam-action__text">
           <span class="cam-action__title">{{ isStarting ? 'Starting…' : 'Podcast' }}</span>
-          <span class="cam-action__sub">Record · private until you publish</span>
+          <span class="cam-action__sub">Record · private by default</span>
         </span>
       </button>
 
-      <button type="button" class="cam-action" [disabled]="isStarting" (click)="toggleUserPicker()">
+      <button type="button" class="cam-action" [disabled]="isStarting" (click)="openCall()">
         <span class="cam-ic" [style.--ic]="icon('call')"></span>
         <span class="cam-action__text">
           <span class="cam-action__title">Call</span>

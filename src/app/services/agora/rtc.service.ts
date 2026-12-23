@@ -8,7 +8,7 @@ import type {
     IAgoraRTCRemoteUser,
     UID,
 } from 'agora-rtc-sdk-ng';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, Subject } from 'rxjs';
 import { RecordingSocketService } from '../socket/recording.service';
 
 @Injectable({ providedIn: 'root' })
@@ -23,6 +23,10 @@ export class RtcService {
     private remotes = new Map<UID, IAgoraRTCRemoteUser>();
     /** Emits current remote count */
     remoteCount$ = new BehaviorSubject<number>(0);
+    /** Who else is in the channel, sending sound or video. */
+    readonly remoteUids$ = new BehaviorSubject<number[]>([]);
+    /** We left the channel: hung up, or everyone else did. */
+    readonly left$ = new Subject<void>();
 
     /** Optional: automatically hang up when alone */
     autoHangupAfterMs = 1000; // set 0 to disable, or tweak (e.g., 3000–8000)
@@ -153,6 +157,7 @@ export class RtcService {
     private flushRemoteCount() {
         const count = this.remotes.size;
         this.remoteCount$.next(count);
+        this.remoteUids$.next([...this.remotes.keys()].map(Number));
 
         if (count > 0) {
             this.everHadRemote = true;
@@ -171,7 +176,8 @@ export class RtcService {
         }
     }
 
-    async join(appId: string, channel: string, uid: UID, token: string, withVideo = true) {
+    /** Sends the default mic and camera, or `source` when the page already has a picture and sound. */
+    async join(appId: string, channel: string, uid: UID, token: string, withVideo = true, source?: MediaStream) {
         const client = await this.getClient();
         const agora = this.agora;
         if (!agora) throw new Error('Agora RTC is unavailable.');
@@ -180,8 +186,15 @@ export class RtcService {
         await client.setClientRole('host');
         await client.join(appId, channel, token, uid);
 
-        this.localAudio = await agora.createMicrophoneAudioTrack();
-        if (withVideo) this.localVideo = await agora.createCameraVideoTrack();
+        if (source) {
+            const [audio] = source.getAudioTracks();
+            const [video] = source.getVideoTracks();
+            if (audio) this.localAudio = agora.createCustomAudioTrack({ mediaStreamTrack: audio });
+            if (video) this.localVideo = agora.createCustomVideoTrack({ mediaStreamTrack: video });
+        } else {
+            this.localAudio = await agora.createMicrophoneAudioTrack();
+            if (withVideo) this.localVideo = await agora.createCameraVideoTrack();
+        }
 
         const tracks = [this.localAudio, this.localVideo].filter(
             Boolean
@@ -190,7 +203,8 @@ export class RtcService {
             await client.publish(tracks);
         }
 
-        if (this.localVideo) {
+        // A page with its own picture already shows it.
+        if (this.localVideo && !source) {
             const container = document.getElementById('remote-container');
             if (container) {
                 const elId = `remote-${uid}`;
@@ -229,6 +243,23 @@ export class RtcService {
     }
 
 
+    /** The page switched its camera, screen or mic mid-call: send the new one. */
+    async replaceSource(source: MediaStream): Promise<void> {
+        const [video] = source.getVideoTracks();
+        if (video && this.localVideo && this.localVideo.getMediaStreamTrack() !== video) {
+            await this.localVideo.replaceTrack(video, false);
+        }
+        const [audio] = source.getAudioTracks();
+        const previous = this.localAudio;
+        if (previous?.getMediaStreamTrack() === audio || !this.client || !this.agora) return;
+        if (previous) {
+            await this.client.unpublish(previous);
+            previous.close();
+        }
+        this.localAudio = audio ? this.agora.createCustomAudioTrack({ mediaStreamTrack: audio }) : undefined;
+        if (this.localAudio) await this.client.publish(this.localAudio);
+    }
+
     isConnected() {
         return this.client?.connectionState === 'CONNECTED';
     }
@@ -245,6 +276,13 @@ export class RtcService {
             this.localAudio = undefined;
             this.localVideo = undefined;
             await this.client.leave();
+            // Don't carry this channel's people over into the next one.
+            if (this.aloneTimer) { clearTimeout(this.aloneTimer); this.aloneTimer = null; }
+            this.everHadRemote = false;
+            for (const uid of this.remotes.keys()) document.getElementById(`remote-${uid}`)?.remove();
+            this.remotes.clear();
+            this.flushRemoteCount();
+            this.left$.next();
         }
     }
 

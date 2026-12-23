@@ -179,6 +179,17 @@
   pointer-events: none;
 }
 
+.saving {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: max(14px, #{px(24)});
+  font-weight: 500;
+  pointer-events: none;
+}
+
 .card-media {
   position: absolute;
   inset: 0;
@@ -186,6 +197,15 @@
   height: 100%;
   object-fit: cover;
   border: 0;
+  pointer-events: none;
+}
+
+.chips-top {
+  position: absolute;
+  top: px(10);
+  left: px(10);
+  display: flex;
+  gap: px(8);
   pointer-events: none;
 }
 
@@ -208,9 +228,23 @@
   }
 
   &--top {
-    top: px(10);
-    left: px(10);
+    position: static;
     padding: px(9) px(14) px(9) px(12);
+  }
+
+  &--failed { color: #ff8a9e; }
+
+  // Next to who can watch: enhanced, or how that's going.
+  &--enhanced {
+    position: static;
+    padding: 0 px(10);
+
+    mat-icon {
+      width: 1em;
+      height: 1em;
+      font-size: 1em;
+      line-height: 1;
+    }
   }
 
   &--light {

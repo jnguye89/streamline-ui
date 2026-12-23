@@ -1,8 +1,10 @@
-<div class="who" (click)="back()">
+<div class="who" [class.who--list]="view === 'list'" (click)="back()">
   <div class="who-stage">
     <header class="who-head">
-      <h2>{{ view === 'list' ? 'Who can watch' : 'Rent or buy: your price' }}</h2>
+      <h2>{{ title }}</h2>
       <p>
+        <ng-container *ngIf="replay">{{ video.savingSince ? 'Your' : 'Saved' }} {{ replay.kind }} · </ng-container>
+        <ng-container *ngIf="video.savingSince">Still saving · </ng-container>
         <ng-container *ngIf="length">{{ length }} · </ng-container>
         <ng-container *ngIf="date">{{ date }} · </ng-container>
         {{ (video.viewCount ?? 0) | compactCount }} {{ video.viewCount === 1 ? 'view' : 'views' }}
@@ -15,8 +17,9 @@
       [attr.aria-label]="view === 'list' ? 'Private, only you' : 'Play'"
       [attr.aria-pressed]="view === 'list' ? video.visibility === 'private' : null"
       (click)="$event.stopPropagation(); view === 'list' ? choose('private') : play()">
-      <video #preview [src]="(video.processedPath || video.videoPath) + '#t=0.1'" [poster]="video.thumbnailUrl ?? ''"
-        preload="metadata" loop playsinline (loadedmetadata)="onMetadata(preview.duration)"></video>
+      <video #preview [attr.src]="src(video)" [poster]="video.thumbnailUrl ?? ''"
+        preload="metadata" loop playsinline (loadedmetadata)="onMetadata(preview.duration)" (error)="onPreviewError(preview)"></video>
+      <span class="who-saving" *ngIf="video.savingSince" role="status">Still saving…</span>
       <span class="who-private" *ngIf="view === 'list'">
         <span class="who-ic" style="--ic: url(/assets/icons/tv/lock.svg)"></span><b>Private</b>only you
         <span class="who-now" *ngIf="video.visibility === 'private'">NOW</span>
@@ -51,10 +54,16 @@
       <p>Pick a price to set it. Pick it again to turn it off.</p>
     </div>
 
+    <button *ngIf="view === 'list' && video.enhancement" type="button" class="who-key who-enhance"
+      [attr.aria-disabled]="!canEnhance" (click)="$event.stopPropagation(); enhance()">
+      {{ enhanceLabel }}
+    </button>
+
     <p class="who-error" *ngIf="error" role="alert">{{ error }}</p>
 
     <div class="who-keys" (click)="$event.stopPropagation()">
       <ng-container *ngIf="view === 'list'">
+        <button type="button" class="who-key" (click)="toggleChannel()">{{ onChannel ? 'Take off my channel' : 'Put on my channel' }}</button>
         <button type="button" class="who-key" (click)="play()">Play</button>
         <button type="button" class="who-key" (click)="delete()">Delete</button>
       </ng-container>

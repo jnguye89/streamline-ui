@@ -1,16 +1,23 @@
 <div class="inv" role="dialog" aria-labelledby="inv-title">
-  <h2 id="inv-title" class="inv-title">Invite people</h2>
-  <p class="inv-sub">They join your live. It is public, and they are told so before they join.</p>
+  <h2 id="inv-title" class="inv-title">{{ heading[0] }}</h2>
+  <p class="inv-sub">{{ heading[1] }}</p>
+
+  <button type="button" class="inv-search" (click)="openSearch()">
+    <mat-icon aria-hidden="true">search</mat-icon>
+    <span [class.inv-search__empty]="!search.value">{{ search.value || 'Search people' }}</span>
+  </button>
 
   <p class="inv-note" *ngIf="loading">Loading people…</p>
-  <p class="inv-note" *ngIf="!loading && !error && rows.length === 0">No one to invite yet.</p>
+  <p class="inv-note" *ngIf="!loading && !error && shown.length === 0">
+    {{ search.value ? 'No one by that name.' : 'No one here yet.' }}
+  </p>
 
   <div class="inv-list">
     <button
-      *ngFor="let row of rows; trackBy: trackRow"
+      *ngFor="let row of shown; trackBy: trackRow"
       type="button"
       class="inv-row"
-      [class.inv-row--asked]="row.asked"
+      [class.inv-row--asked]="row.asked || row.joined"
       [attr.aria-pressed]="row.asked"
       [attr.aria-label]="actionLabel(row) + ' ' + row.user.username + ', ' + presence(row)"
       (click)="toggle(row)"

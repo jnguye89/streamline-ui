@@ -1,16 +1,30 @@
 import { Component, Inject, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
-import { Subject, combineLatest, filter, firstValueFrom, take, takeUntil } from 'rxjs';
+import { FormControl } from '@angular/forms';
+import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MatIconModule } from '@angular/material/icon';
+import { Subject, combineLatest, filter, firstValueFrom, map, startWith, take, takeUntil } from 'rxjs';
 import { DeviceAuthService } from '../../services/device-auth.service';
 import { UserService } from '../../services/user.service';
 import { RtmService } from '../../services/agora/rtm.service';
 import { CallOrchestratorService } from '../../services/agora/call-orchestrator.service';
+import { CallSessionService } from '../../services/agora/call-session.service';
 import { Auth0User } from '../../models/auth0-user.model';
+import { avatarColor } from '../../models/avatar-color';
+import { channelKind } from '../../models/channel-kind';
+import { TextKeyboardDialogComponent, TextKeyboardSuggestion } from '../search/text-keyboard-dialog.component';
 
 export interface InvitePeopleData {
-  /** The live's channel: the people asked are invited to join it. */
-  channel: string;
+  /** The live's, podcast's or call's channel. Left out to call someone: it closes with who. */
+  channel?: string;
+  /** The call to add people to, or take them out of. */
+  call?: CallSessionService;
+}
+
+/** Who to call, when opened without a channel. */
+export interface CallChoice {
+  user: Auth0User;
+  myUid: number;
 }
 
 interface InviteRow {
@@ -18,12 +32,19 @@ interface InviteRow {
   online: boolean;
   /** Asked to join: picking them again takes the ask back. */
   asked: boolean;
+  /** In the call already. */
+  joined: boolean;
 }
 
-const AVATAR_COLORS = ['#7c3aed', '#14b8a6', '#d97706', '#2563eb', '#16a34a', '#db2777', '#0891b2'];
+const HEADINGS = {
+  start: ['Call someone', 'Who do you want to call? It is private and nothing is saved.'],
+  call: ['Invite people', 'They join your call. It is private and nothing is saved.'],
+  podcast: ['Invite people', 'They join your podcast. It is recorded, and they are told so before they join.'],
+  live: ['Invite people', 'They join your live. It is public, and they are told so before they join.'],
+} as const;
 
 /**
- * Invite people (handoff: live, Invite people). One row per person: Call if
+ * Invite people, or Call someone (handoff). Search, then one row per person: Call if
  * they are on now, Invite if not. Picking them asks; again takes it back.
  * The "Anyone else" QR / join code column is not built yet.
  */
@@ -32,12 +53,14 @@ const AVATAR_COLORS = ['#7c3aed', '#14b8a6', '#d97706', '#2563eb', '#16a34a', '#
   selector: 'app-invite-people-dialog',
   templateUrl: './invite-people.dialog.html',
   styleUrl: './invite-people.dialog.scss',
-  imports: [CommonModule, MatDialogModule],
+  imports: [CommonModule, MatDialogModule, MatIconModule],
 })
 export class InvitePeopleDialog implements OnInit, OnDestroy {
   rows: InviteRow[] = [];
   loading = true;
   error: string | null = null;
+  readonly search = new FormControl('');
+  readonly heading = HEADINGS[this.data.channel ? channelKind(this.data.channel) : 'start'];
 
   private myUid: number | undefined;
   private readonly asked = new Set<number>();
@@ -45,7 +68,8 @@ export class InvitePeopleDialog implements OnInit, OnDestroy {
 
   constructor(
     @Inject(MAT_DIALOG_DATA) private readonly data: InvitePeopleData,
-    private readonly ref: MatDialogRef<InvitePeopleDialog>,
+    private readonly ref: MatDialogRef<InvitePeopleDialog, CallChoice>,
+    private readonly dialog: MatDialog,
     private readonly deviceAuth: DeviceAuthService,
     private readonly userService: UserService,
     private readonly rtm: RtmService,
@@ -54,6 +78,44 @@ export class InvitePeopleDialog implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     void this.load();
+  }
+
+  /** The people whose name has what was typed; everyone when nothing was. */
+  get shown(): InviteRow[] {
+    const term = (this.search.value ?? '').trim().toLowerCase();
+    return term ? this.rows.filter((r) => r.user.username.toLowerCase().includes(term)) : this.rows;
+  }
+
+  /** The app's on-screen keyboard, with matches as you type. Picking one acts like its row. */
+  openSearch(): void {
+    const keyboard = this.dialog.open(TextKeyboardDialogComponent, {
+      width: '560px',
+      maxWidth: '95vw',
+      maxHeight: '90vh',
+      position: { top: '6%' },
+      panelClass: 'spotlight-panel',
+      backdropClass: 'spotlight-backdrop',
+      autoFocus: false,
+      data: {
+        control: this.search,
+        placeholder: 'Search people…',
+        doneLabel: 'Done',
+        // Nothing until something is typed, so the first press moves on the keyboard.
+        suggestions$: this.search.valueChanges.pipe(
+          startWith(this.search.value),
+          map((term) =>
+            (term ?? '').trim()
+              ? this.shown.slice(0, 8).map((r) => ({ id: r.user.agoraUserId, label: r.user.username }))
+              : [],
+          ),
+        ),
+        onSelectSuggestion: (item: TextKeyboardSuggestion) => {
+          const row = this.rows.find((r) => r.user.agoraUserId === item.id);
+          keyboard.close();
+          if (row) void this.toggle(row);
+        },
+      },
+    });
   }
 
   ngOnDestroy(): void {
@@ -67,9 +129,7 @@ export class InvitePeopleDialog implements OnInit, OnDestroy {
       const account = await firstValueFrom(this.userService.getAuth0User(me!.sub!));
       this.myUid = account.agoraUserId;
       // Presence and invites go over RTM; sign in if this page hasn't yet.
-      if (!this.rtm.isLoggedIn) {
-        await this.orchestrator.initForUser(account.agoraUserId).catch(() => undefined);
-      }
+      await this.orchestrator.ensureSignedIn(account.agoraUserId).catch(() => undefined);
     } catch {
       this.error = "Couldn't load your account. Close and try again.";
       this.loading = false;
@@ -86,7 +146,7 @@ export class InvitePeopleDialog implements OnInit, OnDestroy {
             .map((user) => ({
               user,
               online: online.get(`${user.agoraUserId}`) === 'online',
-              asked: this.asked.has(user.agoraUserId),
+              ...this.askState(user),
             }))
             .sort((a, b) => Number(b.online) - Number(a.online) || a.user.username.localeCompare(b.user.username));
         },
@@ -97,30 +157,48 @@ export class InvitePeopleDialog implements OnInit, OnDestroy {
       });
   }
 
+  private askState(user: Auth0User): { asked: boolean; joined: boolean } {
+    const status = this.data.call?.find(user)?.status;
+    return {
+      asked: status === 'ringing' || this.asked.has(user.agoraUserId),
+      joined: status === 'joined',
+    };
+  }
+
   /** A row: call / invite them, or take it back. */
   async toggle(row: InviteRow): Promise<void> {
+    const { channel, call } = this.data;
+    if (!channel) {
+      if (this.myUid) this.ref.close({ user: row.user, myUid: this.myUid });
+      return;
+    }
+    if (row.joined) return;
     const uid = `${row.user.agoraUserId}`;
     this.error = null;
     try {
-      if (row.asked) {
-        await this.rtm.sendCancel(uid, this.data.channel);
+      if (call) {
+        await (row.asked ? call.cancel(row.user) : call.ring(row.user));
+      } else if (row.asked) {
+        await this.rtm.sendCancel(uid, channel);
         this.asked.delete(row.user.agoraUserId);
       } else {
-        await this.rtm.sendInvite([uid], this.data.channel, 'video');
+        await this.rtm.sendInvite([uid], channel, 'video');
         this.asked.add(row.user.agoraUserId);
       }
-      row.asked = !row.asked;
+      Object.assign(row, this.askState(row.user));
     } catch {
       this.error = `Couldn't reach ${row.user.username}. Try again.`;
     }
   }
 
   actionLabel(row: InviteRow): string {
+    if (row.joined) return 'Joined';
     if (row.asked) return row.online ? 'Calling…' : 'Invited';
     return row.online ? 'Call' : 'Invite';
   }
 
   presence(row: InviteRow): string {
+    if (row.joined) return 'In the call';
     if (row.asked) return row.online ? 'Ringing · press to hang up' : 'Invited · press to take back';
     return row.online ? 'On skriin now' : 'Not on right now';
   }
@@ -129,9 +207,7 @@ export class InvitePeopleDialog implements OnInit, OnDestroy {
     return (user.username?.[0] ?? 'U').toUpperCase();
   }
 
-  avatarColor(user: Auth0User): string {
-    return AVATAR_COLORS[Math.abs(user.agoraUserId) % AVATAR_COLORS.length];
-  }
+  readonly avatarColor = avatarColor;
 
   trackRow(_: number, row: InviteRow): number {
     return row.user.agoraUserId;

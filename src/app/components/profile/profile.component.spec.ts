@@ -24,6 +24,28 @@ describe('ProfileComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('says a recording is still saving instead of showing a broken video', () => {
+    component.videos = [{ id: 7, user: 'me', videoPath: '', processedPath: '', visibility: 'free', savingSince: '2026-12-01T00:00:00Z' }];
+    fixture.detectChanges();
+    const card = fixture.nativeElement.querySelector('.card') as HTMLElement;
+    expect(card.textContent).toContain('Still saving');
+    expect(card.querySelector('video')).toBeNull();
+  });
+
+  it('marks enhanced videos, and says how the others are going', () => {
+    const video = { user: 'me', videoPath: 'data:,', processedPath: '', visibility: 'free' as const };
+    component.videos = [
+      { ...video, id: 1, processedPath: 'data:,' },
+      { ...video, id: 2, enhancement: 'none' },
+      { ...video, id: 3, enhancement: 'running' },
+      { ...video, id: 4, enhancement: 'failed' },
+    ];
+    fixture.detectChanges();
+    const marks = [...fixture.nativeElement.querySelectorAll('.card')]
+      .map(c => c.querySelector('.chip--enhanced')?.getAttribute('aria-label') ?? null);
+    expect(marks).toEqual(['Enhanced', null, 'Enhancing', 'Couldn’t enhance it']);
+  });
+
   describe('who can watch', () => {
     let video: Video;
 

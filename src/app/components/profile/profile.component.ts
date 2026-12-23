@@ -9,7 +9,7 @@ import { MatTooltipModule } from "@angular/material/tooltip";
 import { MatButtonModule } from "@angular/material/button";
 import { MatDialog } from "@angular/material/dialog";
 import { FlexLayoutModule } from "@angular/flex-layout";
-import { concatMap, first, Subject, tap } from "rxjs";
+import { concatMap, first, Subject, takeUntil, tap, timer } from "rxjs";
 import { CommonModule } from "@angular/common";
 import { ActivatedRoute, Router } from "@angular/router";
 import { PlayerStateService } from "../../state/player-state.service";
@@ -22,14 +22,17 @@ import { RouterLink } from "@angular/router";
 import { UserService } from "../../services/user.service";
 import { VideoOptionsDialog } from "./video-options.dialog";
 import { MatSnackBar, MatSnackBarModule } from "@angular/material/snack-bar";
-import { Video } from "../../models/video.model";
+import { Video, isBusy, takeUpdate } from "../../models/video.model";
 import { VIDEO_VISIBILITY_OPTIONS, formatPrices } from "../../models/video-visibility.model";
-import { VisibilityDialog } from "./visibility.dialog";
+import { VISIBILITY_DIALOG_CONFIG, VisibilityDialog } from "./visibility.dialog";
 import { AccountMenuService } from "../../services/account-menu.service";
 import { UserAvatarComponent } from "../user-avatar/user-avatar.component";
 import { ChannelService } from "../../services/channel.service";
 import { MyChannel } from "../../models/channel.model";
 import { ChannelDialog, ChannelDialogData } from "./channel.dialog";
+
+/** How often to look at videos that are still saving or being enhanced. */
+const CHECK_MS = 10_000;
 
 @Component({
   selector: "app-profile",
@@ -147,6 +150,18 @@ export class ProfileComponent implements OnInit, OnDestroy {
     void this.router.navigate(['/profile', username], { replaceUrl: true, queryParamsHandling: 'preserve' });
   }
 
+  private keepUp(): void {
+    timer(CHECK_MS, CHECK_MS).pipe(takeUntil(this.destroy$)).subscribe(() => {
+      for (const video of this.videos as Video[]) {
+        if (!isBusy(video)) continue;
+        this.videoService.getVideoById(video.id).pipe(first()).subscribe({
+          next: latest => { if (latest) takeUpdate(video, latest); },
+          error: () => { },
+        });
+      }
+    });
+  }
+
   private load(): void {
     this.deviceAuth.user$.pipe(first()).subscribe(user => {
       this.currentUserSub = user?.sub ?? null;
@@ -156,7 +171,9 @@ export class ProfileComponent implements OnInit, OnDestroy {
       }
     });
 
-    if (!this.isOwnProfile) {
+    if (this.isOwnProfile) {
+      this.keepUp();
+    } else {
       this.channelService.getForUser(this.userId!).pipe(first()).subscribe({
         next: c => this.viewerChannel = { on: true, count: c.videos.length, loop: c.loop, locked: !!c.locked },
         error: () => this.viewerChannel = { on: false, count: 0, loop: false, locked: false },
@@ -286,13 +303,25 @@ export class ProfileComponent implements OnInit, OnDestroy {
     };
   }
 
+  // Next to who can watch: the sparkle once it's enhanced, and on your own how that's going.
+  enhancementChip(video: Video): { label: string; text: string } | null {
+    switch (video.enhancement) {
+      case 'waiting': return { label: 'Waiting to be enhanced', text: 'Waiting' };
+      case 'running': return { label: 'Enhancing', text: 'Enhancing…' };
+      case 'failed': return { label: 'Couldn’t enhance it', text: 'Failed' };
+      default: return video.processedPath ? { label: 'Enhanced', text: '' } : null;
+    }
+  }
+
   openVisibility(video: Video): void {
     if (!this.canEdit) return;
     this.dialog.open(VisibilityDialog, {
-      panelClass: 'full-panel', backdropClass: 'full-panel-backdrop', autoFocus: false,
-      width: '100vw', maxWidth: '100vw', height: '100vh', maxHeight: '100vh', data: { video },
+      ...VISIBILITY_DIALOG_CONFIG, data: { video },
     }).afterClosed().pipe(first()).subscribe(result => {
-      if (!this.destroyed && result === 'delete') this.deleteVideo(video);
+      if (this.destroyed) return;
+      // It can change your channel.
+      this.loadChannel();
+      if (result === 'delete') this.deleteVideo(video);
     });
   }
 

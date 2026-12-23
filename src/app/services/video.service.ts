@@ -2,7 +2,7 @@ import { Injectable } from "@angular/core";
 import { HttpClient } from "@angular/common/http";
 import { firstValueFrom, Observable } from "rxjs";
 import { environment } from "../../environments/environment";
-import { Video } from "../models/video.model";
+import { Enhancement, Video } from "../models/video.model";
 import { VideoVisibilityState } from "../models/video-visibility.model";
 import { StreamStatus } from "../models/sttream-status.model";
 
@@ -43,6 +43,11 @@ export class VideoService {
   /** Who can watch, and the rent/buy prices. Owner only. */
   setVisibility(id: number, change: VideoVisibilityState): Observable<VideoVisibilityState & { id: number }> {
     return this.http.patch<VideoVisibilityState & { id: number }>(`${this.apiUrl}/video/${id}/visibility`, change);
+  }
+
+  /** Starts enhancing it, or tries again. Owner only. */
+  enhance(id: number): Observable<{ enhancement: Enhancement }> {
+    return this.http.post<{ enhancement: Enhancement }>(`${this.apiUrl}/video/${id}/enhance`, {});
   }
 
   deleteVideo(id: number): Observable<void> {
