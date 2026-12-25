@@ -3,7 +3,7 @@ import { Injectable, OnDestroy, inject } from '@angular/core';
 
 export type Direction = 'up' | 'down' | 'left' | 'right';
 
-/** Every key the app navigates with. Anything else that wants to drive the app sends these. */
+/** Every key the app navigates with. The controller sends them too (GamepadKeysService). */
 const ARROWS: Record<string, Direction> = {
   ArrowUp: 'up',
   ArrowDown: 'down',
@@ -100,7 +100,8 @@ export class KeyboardNavigationService implements OnDestroy {
 
   private focus(el: HTMLElement | undefined): boolean {
     if (!el) return false;
-    el.focus();
+    // The ring shows even if the mouse was used last.
+    el.focus({ focusVisible: true } as FocusOptions);
     el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     this.last = el;
     return true;

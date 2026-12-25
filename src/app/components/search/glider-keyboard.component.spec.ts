@@ -24,6 +24,11 @@ describe('GliderKeyboardComponent', () => {
     expect(control.value).toBe('Jo 9');
   });
 
+  it('does not type the letters of controller buttons', () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', code: 'Gamepadx' }));
+    expect(control.value).toBe('');
+  });
+
   it('presses the focused key once for Enter (a click with no pointer)', () => {
     key('n').click();
     key('DEL').click();

@@ -40,6 +40,9 @@ export class PlayerStateService {
         return this.volumeSubject.value;
     }
 
+    /** Until the page reloads, so a muted player isn't suddenly loud after visiting another page. */
+    muted = false;
+
     /**
      * Persists a 0-100 volume level (sessionStorage, same lifetime as
      * `current` above) so it survives navigating away from and back to a

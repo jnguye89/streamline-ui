@@ -11,6 +11,7 @@ import {
   ViewChild
 } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
+import { GAMEPAD_CODE } from '../../services/gamepad-keys.service';
 import { HOME_SEO, SeoService } from '../../services/seo.service';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -167,10 +168,148 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
 
     const t = e.target as HTMLElement | null;
     const isTyping = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
-    if (isTyping) return;
+    // The controller's buttons aren't typing.
+    if (isTyping && !e.code.startsWith(GAMEPAD_CODE)) return;
+
+    this.handleKey(e);
 
     // Any key shows the overlay again, as moving or clicking the mouse does.
     this.onUserActivity();
+  }
+
+  private handleKey(e: KeyboardEvent): void {
+    // Cmd+[ is the browser's Back.
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    switch (e.key) {
+      case '[': // LB
+      case 'PageUp': // the remote's previous
+        // One video per press, however long it's held.
+        if (!e.repeat && this.hasMany && this.canGoBack) this.previous();
+        break;
+      case ']': // RB
+      case 'PageDown': // the remote's next
+        if (!e.repeat && this.hasMany) this.next();
+        break;
+      case 'j': // LT, right stick
+        this.skip(-this.BACK_S, e);
+        break;
+      case 'l': // RT, right stick
+        // Holding goes in smaller steps, to be able to stop at the right spot.
+        this.skip(e.repeat ? this.BACK_S : this.AHEAD_S, e);
+        break;
+      case 'r': // left stick up
+        this.changeVolume(this.VOLUME_STEP);
+        break;
+      case 'f': // left stick down
+        this.changeVolume(-this.VOLUME_STEP);
+        break;
+      case 'u': // View / -
+        if (!e.repeat) this.setMuted(!this.store.muted);
+        break;
+      case 'x': // X
+        if (!e.repeat) this.onLike();
+        break;
+      case 'y': // Y
+        this.playPause(e);
+        break;
+      case ' ':
+      case 'Enter': // A
+        // On a button or link they press it.
+        if (!(e.target instanceof Element && e.target.closest(this.CONTROL))) this.playPause(e);
+        break;
+    }
+  }
+
+  private changeVolume(by: number): void {
+    this.volumeLevel = Math.min(100, Math.max(0, this.volumeLevel + by));
+    this.store.setVolume(this.volumeLevel);
+    // Turning it up means wanting to hear it.
+    this.setMuted(this.store.muted && by < 0);
+  }
+
+  private setMuted(muted: boolean): void {
+    this.store.muted = muted;
+    this.applyVolume();
+    this.volumeShown = true;
+    clearTimeout(this.volumeTimer);
+    this.volumeTimer = setTimeout(() => { this.volumeShown = false; }, 1500);
+  }
+
+  /** The same level for everything that plays here: our own videos, YouTube's and live streams. */
+  private applyVolume(): void {
+    const { muted } = this.store;
+    const video = this.playerRef?.nativeElement;
+    if (video) {
+      video.volume = this.volumeLevel / 100;
+      video.muted = muted;
+    }
+    // These exist once YouTube's player is ready.
+    this.youtubePlayer?.setVolume?.(this.volumeLevel);
+    if (muted) this.youtubePlayer?.mute?.();
+    else this.youtubePlayer?.unMute?.();
+    this.agoraWatch.setVolume(muted ? 0 : this.volumeLevel);
+  }
+
+  /** Also changed with the mouse, on the video's own controls. */
+  onVolumeChange(video: HTMLVideoElement): void {
+    this.volumeLevel = Math.round(video.volume * 100);
+    this.store.setVolume(this.volumeLevel);
+    this.store.muted = video.muted;
+  }
+
+  get muted(): boolean {
+    return this.store.muted;
+  }
+
+  /** Live streams and game previews can't be paused. */
+  private playPause(e: KeyboardEvent): void {
+    if (!this.playingVod) return;
+    e.preventDefault();
+    if (e.repeat) return;
+
+    if (this.isYouTube(this.playingVod)) {
+      const player = this.youtubePlayer;
+      // 1 is playing and 3 is loading. These exist once YouTube's player is ready.
+      if ([1, 3].includes(player?.getPlayerState?.())) player.pauseVideo();
+      else player?.playVideo?.();
+    } else {
+      const video = this.playerRef?.nativeElement;
+      if (video?.paused) video.play().catch(() => { });
+      else video?.pause();
+    }
+  }
+
+  /** Rewinds or fast-forwards. Live streams and game previews have nothing to skip through. */
+  private skip(seconds: number, e: KeyboardEvent): void {
+    if (!this.playingVod) return;
+    e.preventDefault();
+    // Held keys repeat at different speeds on a keyboard and the controller.
+    const now = performance.now();
+    if (e.repeat && now - this.lastSkipAt < this.SKIP_REPEAT_MS) return;
+    const sinceLast = now - this.lastSkipAt;
+    this.lastSkipAt = now;
+
+    if (this.isYouTube(this.playingVod)) {
+      const player = this.youtubePlayer;
+      // These exist once YouTube's player is ready.
+      if (!player?.seekTo || !player.getDuration?.()) return;
+      // It reports the old time until it has loaded the new spot. Carry on from where it's headed.
+      const last = this.youtubeSkip;
+      const reported = player.getCurrentTime();
+      const loading = !!last && last.player === player && sinceLast < 5000 && Math.abs(reported - last.to) > 3;
+      const to = this.skipTarget(loading ? last.to : reported, player.getDuration(), seconds);
+      this.youtubeSkip = { player, to };
+      player.seekTo(to, true);
+    } else {
+      const video = this.playerRef?.nativeElement;
+      if (!video || !Number.isFinite(video.duration)) return;
+      video.currentTime = this.skipTarget(video.currentTime, video.duration, seconds);
+    }
+  }
+
+  /** Stops a second short of the end, so holding forward doesn't run on into the next video. */
+  private skipTarget(from: number, duration: number, seconds: number): number {
+    return Math.max(0, Math.min(from + seconds, Math.max(from, duration - 1)));
   }
 
   @HostListener('window:mousemove')
@@ -185,6 +324,15 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
     this.sendProgress(true);
   }
 
+  private readonly CONTROL = 'a, button, input, textarea, select, [tabindex]';
+  private readonly VOLUME_STEP = 5;
+  volumeShown = false;
+  private volumeTimer?: ReturnType<typeof setTimeout>;
+  private readonly BACK_S = 10;
+  private readonly AHEAD_S = 30;
+  private readonly SKIP_REPEAT_MS = 250;
+  private lastSkipAt = -Infinity;
+  private youtubeSkip: { player: unknown; to: number } | null = null;
   private destroy$ = new Subject<void>();
 
   // UI state
@@ -352,6 +500,7 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
     private userService: UserService,
   ) {
     this.volumeLevel = this.store.volume;
+    this.agoraWatch.setVolume(this.store.muted ? 0 : this.volumeLevel);
   }
 
   ngOnInit() {
@@ -617,6 +766,7 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    clearTimeout(this.volumeTimer);
     this.stopProgressPing();
     this.sendProgress(true);
     this.clearAutoHide();
@@ -1065,7 +1215,7 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
         onReady: (e: {
           target: { unMute: () => void; playVideo: () => void; setVolume: (v: number) => void };
         }) => {
-          e.target.unMute();
+          if (!this.store.muted) e.target.unMute();
           // A fresh YT.Player always starts at its own default volume, not
           // whatever the user last set via adjustVolume() - push the
           // current level explicitly or switching YouTube videos would
@@ -1132,7 +1282,7 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
     const aspectRatio = video.videoWidth / video.videoHeight;
     this.isPortrait = aspectRatio < 1;
     video.defaultMuted = false;
-    video.muted = false;
+    video.muted = this.store.muted;
     video.volume = this.volumeLevel / 100;
     this.applyResumeTimestamp(video);
     video.play().catch(() => { });
@@ -1343,9 +1493,8 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
     // - YouTube-sourced items don't get a like button there since there's
     // nowhere on our own backend to record a like against them, only a
     // real VOD id. Re-checked here rather than only in the template because
-    // this is now also reachable straight from the X button (see
-    // ngOnInit's setAuxButtonActions), which bypasses the template
-    // entirely.
+    // this is also reachable with the x key (see handleKey), which
+    // bypasses the template entirely.
     const item = this.playingVod;
     if (!item || this.isYouTube(item)) return;
     if (item.liked) return;

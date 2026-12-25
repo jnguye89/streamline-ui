@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, EventEmitter, HostListener, Input, OnDestroy, Output } from '@angular/core';
 import { FormControl } from '@angular/forms';
+import { GAMEPAD_CODE } from '../../services/gamepad-keys.service';
 
 const LAYOUT = [
   { keys: ['U','Y','W','G','B'],         stagger: 1.0 },
@@ -398,6 +399,8 @@ export class GliderKeyboardComponent implements OnDestroy {
   /** Typing on a real keyboard works too. */
   @HostListener('window:keydown', ['$event'])
   onType(event: KeyboardEvent) {
+    // Some controller buttons send letters, but that isn't typing.
+    if (event.code.startsWith(GAMEPAD_CODE)) return;
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === 'Backspace') {
       this.backspace();

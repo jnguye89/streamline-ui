@@ -10,6 +10,7 @@ import { SearchDialogComponent } from "./components/search/search-dialog.compone
 import { DeviceAuthService } from "./services/device-auth.service";
 import { RecordingSocketService } from "./services/socket/recording.service";
 import { AgeService } from "./services/age.service";
+import { GamepadKeysService } from "./services/gamepad-keys.service";
 import { KeyboardNavigationService } from "./services/keyboard-navigation.service";
 import { BirthdayPromptService } from "./services/birthday-prompt.service";
 import { SeoService } from "./services/seo.service";
@@ -86,6 +87,7 @@ export class AppComponent implements OnInit {
     private users: UserService,
     private accountMenu: AccountMenuService,
     private keyboard: KeyboardNavigationService,
+    private gamepad: GamepadKeysService,
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     private chessTurnNotifications: ChessTurnNotificationService
   ) {}
@@ -93,6 +95,8 @@ export class AppComponent implements OnInit {
   ngOnInit(): void {
     // Per-route title, description and canonical (see data.seo in app.routes.ts).
     this.seo.init();
+    // First, so it can drop a key press that repeats a controller press.
+    this.gamepad.start();
     this.keyboard.start();
     // Connect the realtime socket app-wide, on launch, regardless of which
     // route the user lands on - previously this only happened inside

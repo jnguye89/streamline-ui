@@ -7,8 +7,8 @@ import { TvAction } from './poker.types';
  *  - the short remote (sends keyboard keys: arrows, Enter = OK, Escape/Backspace/BrowserBack = Back)
  *  - a keyboard and mouse
  *
- * Q / E or PageUp / PageDown jump between bet-size presets. P cycles the preview states (review
- * builds only; the page ignores it otherwise).
+ * Q / E, J / L (the controller's triggers) or PageUp / PageDown jump between bet-size presets.
+ * P cycles the preview states (review builds only; the page ignores it otherwise).
  */
 
 const KEYS: Record<string, TvAction> = {
@@ -30,9 +30,12 @@ const KEYS: Record<string, TvAction> = {
   y: 'hint',
   h: 'hint',
   m: 'menu',
+  o: 'menu',
   ContextMenu: 'menu',
   q: 'lt',
   e: 'rt',
+  j: 'lt',
+  l: 'rt',
   PageUp: 'lt',
   PageDown: 'rt',
   p: 'preview',

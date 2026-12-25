@@ -27,6 +27,7 @@ const KEYS: Record<string, TvAction> = {
   y: 'hint',
   h: 'hint',
   m: 'menu',
+  o: 'menu',
   ContextMenu: 'menu',
   p: 'preview-next',
 };

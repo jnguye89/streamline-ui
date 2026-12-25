@@ -8,6 +8,7 @@
   <!-- VOD player -->
   <video #player id="watch-player" [class.is-hidden]="currentItem?.type === 'live' || isYouTube(currentItem)"
     (loadedmetadata)="onVideoLoaded(player)" (ended)="onEnded()" (play)="onVideoPlay()" (pause)="onVideoPause()"
+    (volumechange)="onVolumeChange(player)"
     [attr.poster]="currentItem?.type === 'vod' ? ($any(currentItem).thumbnail || null) : null"
     playsinline controls>
   </video>
@@ -54,6 +55,13 @@
   <!-- Bot or Not's feed tile: a room of simulated players playing the real
        TV game. "Press to play" opens /play/bot-or-not. -->
   <app-bot-or-not-demo *ngIf="currentItem?.type === 'bot-or-not-demo'" (join)="playBotOrNot()"></app-bot-or-not-demo>
+
+  <!-- Shown briefly while the volume changes -->
+  <div class="volume" role="status" *ngIf="volumeShown">
+    <mat-icon aria-hidden="true">{{ muted || !volumeLevel ? 'volume_off' : 'volume_up' }}</mat-icon>
+    <span class="volume__bar" aria-hidden="true"><span [style.width.%]="muted ? 0 : volumeLevel"></span></span>
+    <span class="volume__level">{{ muted ? 'Muted' : volumeLevel }}</span>
+  </div>
 
   <!-- Overlay (fills the container) -->
   <div class="overlay" [class.hidden]="overlayHidden">
