@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl } from '@angular/forms';
+import { GamepadKeysService } from '../../services/gamepad-keys.service';
 import { GliderKeyboardComponent } from './glider-keyboard.component';
 
 describe('GliderKeyboardComponent', () => {
@@ -25,8 +26,28 @@ describe('GliderKeyboardComponent', () => {
   });
 
   it('does not type the letters of controller buttons', () => {
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', code: 'Gamepadx' }));
+    for (const k of ['j', '[', 'u']) window.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: 'Gamepad' + k }));
     expect(control.value).toBe('');
+  });
+
+  it('deletes with X on a controller, also held, and adds a space with Y', () => {
+    const button = (k: string, repeat = false) =>
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: 'Gamepad' + k, repeat, cancelable: true }));
+    control.setValue('jon');
+    button('y');
+    expect(control.value).toBe('jon ');
+    button('x');
+    button('x', true);
+    expect(control.value).toBe('jo');
+  });
+
+  it('shows which controller buttons delete and add a space, only with a controller', () => {
+    const hints = () =>
+      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.gk-hint')).map((el) => el.parentElement!.textContent!.trim());
+    expect(hints()).toEqual([]);
+    TestBed.inject(GamepadKeysService).connected.set(true);
+    fixture.detectChanges();
+    expect(hints()).toEqual(['SPACE Y', 'DEL X']);
   });
 
   it('presses the focused key once for Enter (a click with no pointer)', () => {

@@ -77,7 +77,7 @@ export class TvInputService {
     let action = KEYS[key];
     if (!action) return;
     if (action === 'preview-next' && e.shiftKey) action = 'preview-prev';
-    if (e.repeat && (action === 'select' || action === 'back' || action === 'menu')) return;
+    if (e.repeat && (action === 'select' || action === 'back' || action === 'menu' || action === 'undo')) return;
     e.preventDefault();
     // A mouse-clicked button keeps focus; drop it so Enter/Space never fire it a second time.
     const active = this.doc.activeElement;

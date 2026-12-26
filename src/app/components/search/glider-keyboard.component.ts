@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, EventEmitter, HostListener, Input, OnDestroy, Output } from '@angular/core';
+import { ChangeDetectorRef, Component, EventEmitter, HostListener, inject, Input, OnDestroy, Output } from '@angular/core';
 import { FormControl } from '@angular/forms';
-import { GAMEPAD_CODE } from '../../services/gamepad-keys.service';
+import { GAMEPAD_CODE, GamepadKeysService } from '../../services/gamepad-keys.service';
 
 const LAYOUT = [
   { keys: ['U','Y','W','G','B'],         stagger: 1.0 },
@@ -132,7 +132,7 @@ const TRIGRAMS: Record<string, string[]> = {
                (mousedown)="$event.preventDefault(); activateKey(ACTION_ROW, 0)"
                (touchstart)="$event.preventDefault(); activateKey(ACTION_ROW, 0)"
                (click)="onClick($event, ACTION_ROW, 0)">
-            SPACE
+            SPACE <span class="gk-hint" *ngIf="controller()" aria-hidden="true">Y</span>
           </button>
           <button type="button" class="gk-key gk-key-del"
                (mousedown)="$event.preventDefault(); delDown()"
@@ -141,7 +141,7 @@ const TRIGRAMS: Record<string, string[]> = {
                (touchstart)="$event.preventDefault(); delDown()"
                (touchend)="delUp()"
                (click)="onClick($event, ACTION_ROW, 1)">
-            DEL
+            DEL <span class="gk-hint" *ngIf="controller()" aria-hidden="true">X</span>
           </button>
         </div>
       </div>
@@ -296,6 +296,21 @@ const TRIGRAMS: Record<string, string[]> = {
 
     .gk-done-check { font-size: 13px; }
 
+    /* The controller button that does the same from anywhere on the keyboard. */
+    .gk-hint {
+      display: grid;
+      place-items: center;
+      width: 20px;
+      height: 20px;
+      margin-left: 8px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.88);
+      color: #1c1c1e;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+
     .gk-key-del {
       width: 110px;
       height: 44px;
@@ -309,6 +324,7 @@ const TRIGRAMS: Record<string, string[]> = {
 })
 export class GliderKeyboardComponent implements OnDestroy {
   @Input() control!: FormControl;
+  readonly controller = inject(GamepadKeysService).connected;
   // Shows the 123/ABC key on the action row (col 2) for switching to
   // SYMBOL_LAYOUT. Off by default so the search keyboards are unchanged.
   @Input() symbols = false;
@@ -399,9 +415,15 @@ export class GliderKeyboardComponent implements OnDestroy {
   /** Typing on a real keyboard works too. */
   @HostListener('window:keydown', ['$event'])
   onType(event: KeyboardEvent) {
-    // Some controller buttons send letters, but that isn't typing.
-    if (event.code.startsWith(GAMEPAD_CODE)) return;
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    // Some controller buttons send letters, but that isn't typing: X deletes and Y is a space.
+    if (event.code.startsWith(GAMEPAD_CODE)) {
+      if (event.key === 'x') this.backspace();
+      else if (event.key === 'y') this.type(' ');
+      else return;
+      event.preventDefault();
+      return;
+    }
     if (event.key === 'Backspace') {
       this.backspace();
     } else if (event.key.length === 1) {

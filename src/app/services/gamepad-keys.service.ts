@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Injectable, NgZone, OnDestroy, inject } from '@angular/core';
+import { Injectable, NgZone, OnDestroy, inject, signal } from '@angular/core';
 
 /**
  * The whole controller map: each button presses one keyboard key, the same one on every screen.
@@ -83,13 +83,16 @@ export class GamepadKeysService implements OnDestroy {
   private readonly doc = inject(DOCUMENT);
   private readonly zone = inject(NgZone);
   private readonly win = this.doc.defaultView;
+  /** Whether there is a controller, for hints about its buttons. */
+  readonly connected = signal(false);
   private timer: ReturnType<typeof setInterval> | null = null;
   /** Keys down at the last look; null means take the next look as the starting point. */
   private down: Set<string> | null = null;
-  /** What each is held at. These repeat; the other buttons don't. */
+  /** What each is held at. These repeat, X so it can delete; the other buttons don't. */
   private readonly dpad: Held = { key: null, repeatAt: 0 };
   private readonly left: Held = { key: null, repeatAt: 0 };
   private readonly right: Held = { key: null, repeatAt: 0 };
+  private readonly x: Held = { key: null, repeatAt: 0 };
   private lastSent = { key: '', at: -Infinity };
   private lastTyped = { key: '', at: -Infinity };
 
@@ -108,11 +111,12 @@ export class GamepadKeysService implements OnDestroy {
 
   private readonly onConnected = (): void => {
     if (this.timer !== null) return;
+    this.connected.set(true);
     this.zone.runOutsideAngular(() => {
       this.timer = setInterval(() => {
         const pads = this.pads();
         if (pads.length) this.read(pads, performance.now());
-        else this.stop();
+        else this.zone.run(() => this.stop());
       }, LOOK_EVERY_MS);
     });
   };
@@ -120,6 +124,7 @@ export class GamepadKeysService implements OnDestroy {
   private stop(): void {
     if (this.timer !== null) clearInterval(this.timer);
     this.timer = null;
+    this.connected.set(false);
     this.down = null;
   }
 
@@ -139,13 +144,14 @@ export class GamepadKeysService implements OnDestroy {
     const dpad = new Set<string>();
     const left = new Set<string>();
     const right = new Set<string>();
+    const x = new Set<string>();
     for (const pad of pads) {
       pad.buttons.forEach((button, index) => {
         const key = GAMEPAD_KEYS[index];
         if (!key || !(button.pressed || button.value > 0.5)) return;
         // The triggers repeat while held, like the stick whose keys they share.
         const isTrigger = key === 'j' || key === 'l';
-        (key.startsWith('Arrow') ? dpad : isTrigger ? right : buttons).add(key);
+        (key.startsWith('Arrow') ? dpad : isTrigger ? right : key === 'x' ? x : buttons).add(key);
       });
       const arrow = pad.mapping === 'standard' ? null : dpadFromAxes(pad);
       if (arrow) dpad.add(arrow);
@@ -162,6 +168,7 @@ export class GamepadKeysService implements OnDestroy {
     this.hold(this.dpad, dpad, before, now);
     this.hold(this.left, left, before, now);
     this.hold(this.right, right, before, now);
+    this.hold(this.x, x, before, now);
   }
 
   private hold(held: Held, directions: Set<string>, before: Set<string> | null, now: number): void {

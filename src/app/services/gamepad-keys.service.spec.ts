@@ -89,6 +89,13 @@ describe('GamepadKeysService', () => {
     expect(sent).toEqual(['l', 'l*']);
   });
 
+  it('repeats a held X, to delete, but not Y', () => {
+    look(pad([2, 3]));
+    look(pad([2, 3]), 400);
+    look(pad([2, 3]), 120);
+    expect(sent).toEqual(['y', 'x', 'x*', 'x*']);
+  });
+
   it('ignores the stick clicks', () => {
     look(pad([10, 11]));
     expect(sent).toEqual([]);
