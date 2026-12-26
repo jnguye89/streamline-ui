@@ -101,6 +101,28 @@ describe('PodcastComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('mutes and unmutes the mic with [', async () => {
+    await open();
+    const press = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '[', bubbles: true }));
+    press();
+    expect(component.micMuted).toBeTrue();
+    expect(rtc.toggleMic).toHaveBeenCalledWith(true);
+    press();
+    expect(component.micMuted).toBeFalse();
+  });
+
+  it('lets B leave, but never while recording', async () => {
+    await open();
+    const escape = () => {
+      const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      document.body.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(escape()).toBeFalse();
+    component.isRecording = true;
+    expect(escape()).toBeTrue();
+  });
+
   it('starts recording, privately and not live, when Podcast was pressed on the Live page', async () => {
     await open(pressed);
     expect(component.isRecording).toBeTrue();

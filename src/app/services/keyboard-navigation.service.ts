@@ -1,5 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { Injectable, OnDestroy, inject } from '@angular/core';
+import { Router } from '@angular/router';
 
 export type Direction = 'up' | 'down' | 'left' | 'right';
 
@@ -15,13 +16,21 @@ const FOCUSABLE = 'a[href], button, input, select, textarea, mat-select, [tabind
 const DIALOG = '.cdk-overlay-container mat-dialog-container';
 /** What the current page draws, as opposed to the top bar. */
 const PAGE = 'router-outlet ~ *';
+/** Where Escape goes from a page, by the first part of its address. Watch is home; the games have their own way out. */
+const BACK: Record<string, string> = {
+  stream: '/profile',
+  podcast: '/profile',
+  profile: '/watch',
+  yap: '/watch',
+  login: '/watch',
+};
 /** Typed into, so Left and Right move the caret. */
 const TEXT_INPUT =
   'textarea, [contenteditable="true"], input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"])';
 
 /**
  * Moves around the app with the keyboard: arrows move focus to the nearest control that way,
- * Enter presses it, Escape lets go of it.
+ * Enter presses it, Escape goes back a page, or on Watch lets go of it.
  *
  * Two rules keep this small:
  *  - It moves the browser's own focus, so any button or link works without being registered.
@@ -32,6 +41,7 @@ const TEXT_INPUT =
 export class KeyboardNavigationService implements OnDestroy {
   private readonly doc = inject(DOCUMENT);
   private readonly win = this.doc.defaultView;
+  private readonly router = inject(Router);
   /** Where focus was, to pick up from there after Escape. */
   private last: HTMLElement | null = null;
 
@@ -69,10 +79,22 @@ export class KeyboardNavigationService implements OnDestroy {
     } else if (e.key === 'Enter') {
       if (active) this.press(active, e);
     } else if (e.key === 'Escape') {
-      // Dialogs close themselves on Escape and give focus back.
-      if (active && !active.closest(DIALOG)) active.blur();
+      this.back(active, e);
     }
   };
+
+  private back(active: HTMLElement | null, e: KeyboardEvent): void {
+    // Dialogs close themselves on Escape and give focus back.
+    if (this.doc.querySelector(DIALOG)) return;
+    const page = BACK[this.router.url.split(/[/?#]/)[1]];
+    if (!page || active?.matches(`${TEXT_INPUT}, select`)) {
+      active?.blur();
+      return;
+    }
+    e.preventDefault();
+    // One page per press.
+    if (!e.repeat) void this.router.navigateByUrl(page);
+  }
 
   /** Returns whether focus moved. If not, the browser scrolls as usual. */
   private move(direction: Direction): boolean {

@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { KeyboardNavigationService } from './keyboard-navigation.service';
 
 describe('KeyboardNavigationService', () => {
@@ -102,6 +103,43 @@ describe('KeyboardNavigationService', () => {
     expect(document.activeElement).toBe(document.body);
     press('ArrowRight');
     expect(focused()).toBe('b');
+  });
+
+  describe('Escape on a page with somewhere to go back to', () => {
+    let go: jasmine.Spy;
+
+    beforeEach(() => {
+      const router = TestBed.inject(Router);
+      spyOnProperty(router, 'url').and.returnValue('/profile/someone?tv=1');
+      go = spyOn(router, 'navigateByUrl').and.resolveTo(true);
+    });
+
+    it('goes there, once per press', () => {
+      add('a', 0, 0).focus();
+      press('Escape');
+      press('Escape', { repeat: true });
+      expect(go).toHaveBeenCalledOnceWith('/watch');
+    });
+
+    it('only leaves a text box', () => {
+      add('box', 0, 0, 'input').focus();
+      press('Escape');
+      expect(document.activeElement).toBe(document.body);
+      expect(go).not.toHaveBeenCalled();
+    });
+
+    it('stays when a dialog is closing, or the page took the key', () => {
+      const overlay = page.appendChild(document.createElement('div'));
+      overlay.className = 'cdk-overlay-container';
+      overlay.appendChild(document.createElement('mat-dialog-container'));
+      press('Escape');
+      overlay.remove();
+      const busy = (e: Event) => e.preventDefault();
+      page.addEventListener('keydown', busy);
+      add('a', 0, 0).focus();
+      press('Escape');
+      expect(go).not.toHaveBeenCalled();
+    });
   });
 
   it('clicks things that are not buttons on Enter, once per press', () => {

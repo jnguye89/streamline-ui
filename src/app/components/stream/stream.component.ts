@@ -3,6 +3,7 @@ import {
   AfterViewInit,
   Component,
   ElementRef,
+  HostListener,
   OnDestroy,
   OnInit,
   ViewChild,
@@ -13,6 +14,7 @@ import { FormsModule } from "@angular/forms";
 import { FlexLayoutModule } from "@angular/flex-layout";
 import { MatButtonModule } from "@angular/material/button";
 import { MatDialog } from "@angular/material/dialog";
+import { isTyping } from "../../services/gamepad-keys.service";
 import { MatIconModule } from "@angular/material/icon";
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Router } from "@angular/router";
@@ -52,6 +54,7 @@ import {
 } from "../../services/socket/recording.service";
 import { wasPressed } from "../../models/pressed-navigation";
 import { ReplayService } from "../../services/replay.service";
+import { ConfirmEndStreamDialog } from "../dialogs/confirm-stream.dialog";
 import { CallChoice, InvitePeopleData, InvitePeopleDialog } from "../dialogs/invite-people.dialog";
 import { AcceptCallModal } from "../calls/accept-call.components";
 import { Auth0User } from "../../models/auth0-user.model";
@@ -848,6 +851,46 @@ export class StreamComponent
     await this.selectOverlayVideo(this.screenDeviceId);
   }
 
+  /** Webcam, then Screen, then Screen + cam, skipping what has no device. */
+  private async nextLayout(): Promise<void> {
+    const order: DisplayMode[] = ['webcam', 'screen', 'screen-cam'];
+    const start = order.indexOf(this.displayMode);
+    for (let step = 1; step < order.length; step++) {
+      const next = order[(start + step) % order.length];
+      if (next === 'webcam' && this.webcamDeviceId) return this.selectWebcamMode();
+      if (next === 'screen' && this.screenDeviceId) return this.selectScreenMode();
+      if (next === 'screen-cam' && this.webcamDeviceId && this.screenDeviceId) return this.selectScreenCamMode();
+    }
+  }
+
+  /** Shortcuts for the live bar, wherever the highlight is. They do what its buttons do, when those are on. */
+  @HostListener('window:keydown', ['$event'])
+  onKeyDown(e: KeyboardEvent): void {
+    if (e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    if (isTyping(e)) return;
+    // Muting can't wait for a dialog to close; the rest can.
+    const inDialog = this.dialog.openDialogs.length > 0;
+    const canChangePicture = !inDialog && !this.isApplyingInputs && !this.isStarting;
+    switch (e.key) {
+      case '[': // LB
+        this.toggleMicrophoneMute();
+        break;
+      case ']': // RB
+        this.toggleGameMute();
+        break;
+      case 'x': // X
+        if (canChangePicture && this.displayMode === 'screen-cam') void this.swapSources();
+        break;
+      case 'y': // Y
+        if (canChangePicture) void this.nextLayout();
+        break;
+      case 'Escape': // B
+        // Otherwise it goes back a page. Never out of a live or a call: they have their own button.
+        if (!inDialog && (this.isLive || this.isStarting || this.isWrappingUp || this.call.active)) e.preventDefault();
+        break;
+    }
+  }
+
   selectVideo(deviceId: string): Promise<void> {
     return this.queueInputChange(async () => {
       const wasLive = this.rtcStreamService.isLive$.value;
@@ -972,6 +1015,24 @@ export class StreamComponent
   }
 
   /** Ends the live, then (unless something went wrong) asks who can watch the replay. */
+  /** A live can't be picked up again, so one wrong press mustn't end it. */
+  askToEnd(): void {
+    this.dialog
+      .open(ConfirmEndStreamDialog, {
+        panelClass: 'spotlight-panel',
+        data: {
+          title: 'End your live?',
+          body: 'It stops for everyone watching.',
+          confirmBtnText: 'End live',
+          cancelBtnText: 'Keep going',
+        },
+      })
+      .afterClosed()
+      .subscribe((end) => {
+        if (end && this.isLive && !this.destroyed) void this.stopWebcam();
+      });
+  }
+
   async stopWebcam(askAboutReplay = true): Promise<void> {
     if (!this.channelName || this.isWrappingUp) {
       return;

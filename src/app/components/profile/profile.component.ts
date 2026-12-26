@@ -1,12 +1,12 @@
 import {
   Component,
+  HostListener,
   OnDestroy,
   OnInit,
 } from "@angular/core";
+import { TvModeService } from "../../services/tv-mode.service";
 import { VideoService } from "../../services/video.service";
 import { MatIconModule } from "@angular/material/icon";
-import { MatTooltipModule } from "@angular/material/tooltip";
-import { MatButtonModule } from "@angular/material/button";
 import { MatDialog } from "@angular/material/dialog";
 import { FlexLayoutModule } from "@angular/flex-layout";
 import { concatMap, first, Subject, takeUntil, tap, timer } from "rxjs";
@@ -37,7 +37,7 @@ const CHECK_MS = 10_000;
 @Component({
   selector: "app-profile",
   standalone: true,
-  imports: [MatIconModule, MatSnackBarModule, MatTooltipModule, MatButtonModule, FlexLayoutModule, CommonModule, RouterLink, UserAvatarComponent, SafeUrlPipe, CompactCountPipe],
+  imports: [MatIconModule, MatSnackBarModule, FlexLayoutModule, CommonModule, RouterLink, UserAvatarComponent, SafeUrlPipe, CompactCountPipe],
   providers: [VideoService],
   templateUrl: "./profile.component.html",
   styleUrl: "./profile.component.scss",
@@ -109,6 +109,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
     private snack: MatSnackBar,
     private channelService: ChannelService,
     private accountMenu: AccountMenuService,
+    public tv: TvModeService,
   ) { }
 
   ngOnInit(): void {
@@ -218,6 +219,16 @@ export class ProfileComponent implements OnInit, OnDestroy {
     this.destroyed = true;
     this.destroy$.next();
     this.destroy$.complete();
+  }
+
+  /** Back to the video you came from, if there is one. Otherwise the app goes to Watch. */
+  @HostListener('window:keydown.escape', ['$event'])
+  onEscape(e: Event): void {
+    if (e.defaultPrevented || !this.showPreviousButton || this.dialog.openDialogs.length) return;
+    // A dialog that is just closing.
+    if (document.querySelector('mat-dialog-container')) return;
+    e.preventDefault();
+    this.goToWatch();
   }
 
   goToWatch() {

@@ -1,5 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { of } from 'rxjs';
 
+import { TvModeService } from '../../services/tv-mode.service';
 import { ProfileComponent } from './profile.component';
 import { Video } from '../../models/video.model';
 import { DeviceAuthService } from '../../services/device-auth.service';
@@ -44,6 +46,17 @@ describe('ProfileComponent', () => {
     const marks = [...fixture.nativeElement.querySelectorAll('.card')]
       .map(c => c.querySelector('.chip--enhanced')?.getAttribute('aria-label') ?? null);
     expect(marks).toEqual(['Enhanced', null, 'Enhancing', 'Couldn’t enhance it']);
+  });
+
+  it('has no upload on the TV box, which has no files', () => {
+    const upload = () => fixture.nativeElement.querySelector('[data-tile="upload"]');
+    component.isAuthenticated$ = of(true) as never;
+    fixture.detectChanges();
+    expect(upload()).not.toBeNull();
+    component.tv = { isBox: true } as TvModeService;
+    fixture.detectChanges();
+    expect(upload()).toBeNull();
+    expect(fixture.nativeElement.querySelectorAll('.tile').length).toBe(4);
   });
 
   describe('who can watch', () => {

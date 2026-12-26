@@ -225,7 +225,7 @@ describe('StreamComponent', () => {
           provide: Router,
           useValue: { url: '/stream', getCurrentNavigation: () => null, navigate: () => Promise.resolve(true) },
         },
-        { provide: MatDialog, useValue: { open: jasmine.createSpy('open') } },
+        { provide: MatDialog, useValue: { open: jasmine.createSpy('open'), openDialogs: [] } },
         { provide: UserService, useValue: userService },
         // Going live checks age first; these tests are about an adult user.
         {
@@ -247,6 +247,96 @@ describe('StreamComponent', () => {
     preview$.complete();
     audioMix$.complete();
     chatMessage$.complete();
+  });
+
+  it('asks before ending a live', () => {
+    const page = fixture.componentInstance;
+    const stop = spyOn(page, 'stopWebcam').and.resolveTo();
+    const open = TestBed.inject(MatDialog).open as jasmine.Spy;
+    isLive$.next(true);
+    open.and.returnValue({ afterClosed: () => of(false) });
+    page.askToEnd();
+    expect(stop).not.toHaveBeenCalled();
+    open.and.returnValue({ afterClosed: () => of(true) });
+    page.askToEnd();
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  describe('live bar shortcuts', () => {
+    function press(key: string, init: KeyboardEventInit = {}, target: Element = document.body): void {
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+    }
+
+    it('mute the mic with [ and the screen audio with ], once per press', () => {
+      press('[');
+      press('[', { repeat: true });
+      expect(mediaInput.setMicrophoneMuted).toHaveBeenCalledOnceWith(true);
+      press(']');
+      expect(mediaInput.setGameMuted).toHaveBeenCalledOnceWith(true);
+    });
+
+    it('swap with x only while both pictures show', () => {
+      const page = fixture.componentInstance;
+      const swap = spyOn(page, 'swapSources').and.resolveTo();
+      page.displayMode = 'webcam';
+      press('x');
+      expect(swap).not.toHaveBeenCalled();
+      page.displayMode = 'screen-cam';
+      page.isApplyingInputs = true;
+      press('x');
+      expect(swap).not.toHaveBeenCalled();
+      page.isApplyingInputs = false;
+      press('x');
+      expect(swap).toHaveBeenCalledTimes(1);
+    });
+
+    it('go to the next layout with y, skipping what has no device', () => {
+      const page = fixture.componentInstance;
+      const webcam = spyOn(page, 'selectWebcamMode').and.resolveTo();
+      const screen = spyOn(page, 'selectScreenMode').and.resolveTo();
+      page.webcamDeviceId = 'video-1';
+      page.screenDeviceId = 'video-2';
+      page.displayMode = 'webcam';
+      press('y');
+      expect(screen).toHaveBeenCalledTimes(1);
+      page.displayMode = 'screen-cam';
+      press('y');
+      expect(webcam).toHaveBeenCalledTimes(1);
+      page.displayMode = 'webcam';
+      page.screenDeviceId = '';
+      press('y');
+      expect(screen).toHaveBeenCalledTimes(1);
+      expect(webcam).toHaveBeenCalledTimes(1);
+    });
+
+    it('are typed in a text box, but work from the controller; under a dialog only muting does', () => {
+      const input = fixture.nativeElement.appendChild(document.createElement('input'));
+      press('[', {}, input);
+      expect(mediaInput.setMicrophoneMuted).not.toHaveBeenCalled();
+      press('[', { code: 'Gamepad[' }, input);
+      expect(mediaInput.setMicrophoneMuted).toHaveBeenCalledTimes(1);
+      const dialogs = TestBed.inject(MatDialog).openDialogs as unknown[];
+      const page = fixture.componentInstance;
+      const swap = spyOn(page, 'swapSources').and.resolveTo();
+      page.displayMode = 'screen-cam';
+      dialogs.push({});
+      press('[');
+      press('x');
+      dialogs.pop();
+      expect(mediaInput.setMicrophoneMuted).toHaveBeenCalledTimes(2);
+      expect(swap).not.toHaveBeenCalled();
+    });
+
+    it('B leaves the page, but never a live', () => {
+      const escape = () => {
+        const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+        document.body.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      expect(escape()).toBeFalse();
+      isLive$.next(true);
+      expect(escape()).toBeTrue();
+    });
   });
 
   it('joins chat without making it part of critical media setup', () => {

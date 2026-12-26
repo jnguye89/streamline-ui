@@ -32,6 +32,14 @@ type DirectionKeys = typeof LEFT_STICK | typeof RIGHT_STICK | typeof DPAD;
 /** `code` of the events sent here starts with this, for the rare screen that must tell them from typing. */
 export const GAMEPAD_CODE = 'Gamepad';
 
+/** Whether a key is being typed into a field, so it isn't a shortcut. The controller's buttons never are. */
+export function isTyping(e: KeyboardEvent): boolean {
+  const t = e.target;
+  if (e.code.startsWith(GAMEPAD_CODE) || !(t instanceof HTMLElement)) return false;
+  // The on-screen keyboard also takes typing from a real one, without a focused field.
+  return t.matches('input, textarea, select') || t.isContentEditable || !!t.ownerDocument.querySelector('app-glider-keyboard');
+}
+
 /** Angular Material still reads keyCode. */
 const KEY_CODES: Record<string, number> = {
   Enter: 13,

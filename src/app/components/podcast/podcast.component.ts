@@ -1,5 +1,5 @@
 import { CommonModule } from "@angular/common";
-import { AfterViewInit, Component, ElementRef, inject, OnDestroy, OnInit, ViewChild, ViewEncapsulation } from "@angular/core";
+import { AfterViewInit, Component, ElementRef, HostListener, inject, OnDestroy, OnInit, ViewChild, ViewEncapsulation } from "@angular/core";
 import { CallOrchestratorService } from "../../services/agora/call-orchestrator.service";
 import { RtmService } from "../../services/agora/rtm.service";
 import { concatMap, filter, firstValueFrom, Observable, of, Subject, take, takeUntil } from "rxjs";
@@ -8,6 +8,7 @@ import { UserService } from "../../services/user.service";
 import { AgoraService } from "../../services/agora/agora.service";
 import { RtcService } from "../../services/agora/rtc.service";
 import { MatDialog } from "@angular/material/dialog";
+import { isTyping } from "../../services/gamepad-keys.service";
 import { AcceptCallModal } from "./../calls/accept-call.components";
 import { MatButtonModule } from "@angular/material/button";
 import { MatSnackBar } from "@angular/material/snack-bar";
@@ -32,7 +33,7 @@ const PODCAST_VISIBILITY = { visibility: 'private' as const, rentPriceCents: nul
 export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
   private dialog = inject(MatDialog);
   private replay = inject(ReplayService);
-  // Mic on/off for the local preview stream (LB, or the LB button in the bar).
+  // Mic on/off for the local preview stream (LB, or the button in the bar).
   micMuted = false;
   private destroy$ = new Subject<void>();
   private userId: number | undefined;
@@ -106,6 +107,19 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
     this.localStream?.getAudioTracks().forEach(track => track.enabled = !this.micMuted);
     // The recording has its own mic track.
     void this.rtc.toggleMic(this.micMuted);
+  }
+
+  /** The same key as on the Live page. The others there have nothing to change here: it's only the webcam. */
+  @HostListener('window:keydown', ['$event'])
+  onKeyDown(e: KeyboardEvent): void {
+    if (e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || isTyping(e)) return;
+    if (e.key === '[') {
+      // Also under a dialog: muting can't wait for it to close.
+      this.toggleMic();
+    } else if (e.key === 'Escape' && !this.dialog.openDialogs.length) {
+      // Otherwise it goes back a page. Never out of a recording: it has its own button.
+      if (this.isRecording || this.isStarting || this.isStopping) e.preventDefault();
+    }
   }
 
   /** Invite people into the recording (same dialog as the live). */

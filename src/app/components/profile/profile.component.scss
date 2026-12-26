@@ -45,6 +45,11 @@
   margin-bottom: var(--gap);
 }
 
+// On the TV box.
+.tiles--no-upload {
+  grid-template-columns: 305fr 305fr 410fr 380fr;
+}
+
 // Viewer: four tiles lined up with the four card columns.
 .tiles--viewer {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -157,12 +162,6 @@
     transform: scale(1.04);
     box-shadow: 0 0 0 4px #fff !important;
     z-index: 1;
-  }
-
-  &:hover .delete-btn,
-  &:focus-visible .delete-btn,
-  &:focus-within .delete-btn {
-    opacity: 1;
   }
 }
 
@@ -289,17 +288,6 @@
   letter-spacing: -1px;
   line-height: 1;
   cursor: pointer;
-}
-
-.delete-btn {
-  position: absolute;
-  top: px(10);
-  right: px(10);
-  color: #fff;
-  background: rgba(0, 0, 0, 0.55);
-  opacity: 0;
-  transform: scale(0.8);
-  transition: opacity 0.2s ease;
 }
 
 // ---- Key line: 1920 x 60, pinned to the bottom ----

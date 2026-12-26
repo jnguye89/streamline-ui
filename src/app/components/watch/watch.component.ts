@@ -11,7 +11,7 @@ import {
   ViewChild
 } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
-import { GAMEPAD_CODE } from '../../services/gamepad-keys.service';
+import { isTyping } from '../../services/gamepad-keys.service';
 import { HOME_SEO, SeoService } from '../../services/seo.service';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -165,11 +165,7 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
   @HostListener('window:keydown', ['$event'])
   onKeyDown(e: KeyboardEvent) {
     if (this.dialog.openDialogs.length > 0) return;
-
-    const t = e.target as HTMLElement | null;
-    const isTyping = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
-    // The controller's buttons aren't typing.
-    if (isTyping && !e.code.startsWith(GAMEPAD_CODE)) return;
+    if (isTyping(e)) return;
 
     this.handleKey(e);
 

@@ -337,7 +337,7 @@
         [attr.aria-pressed]="isPaused" [disabled]="isPausing" (click)="togglePause()">
         <span class="cam-ic" [style.--ic]="icon(isPaused ? 'play' : 'pause')"></span>{{ isPaused ? 'Resume' : 'Pause' }}
       </button>
-      <button type="button" class="cam-pill" aria-label="End stream" (click)="stopWebcam()">End</button>
+      <button type="button" class="cam-pill" aria-label="End stream" (click)="askToEnd()">End</button>
     </div>
 
     <!-- Before the start: Go live, Podcast, Call -->

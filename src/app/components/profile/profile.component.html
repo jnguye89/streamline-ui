@@ -7,7 +7,7 @@
   </div>
 
   <!-- The five tiles (R1 #2-5). Only on your own profile. -->
-  <div *ngIf="isOwnProfile && (isAuthenticated$ | async)" class="tiles">
+  <div *ngIf="isOwnProfile && (isAuthenticated$ | async)" class="tiles" [class.tiles--no-upload]="tv.isBox">
     <button class="tile" routerLink="/stream">
       <span class="tile-icon"><span class="ic" [style.--ic]="icon('go_live')"></span></span>
       <span class="tile-text">
@@ -24,7 +24,8 @@
       </span>
     </button>
 
-    <button class="tile" (click)="fileInput.click()" [disabled]="isUploading">
+    <!-- The TV box has no files to pick from. -->
+    <button *ngIf="!tv.isBox" class="tile" data-tile="upload" (click)="fileInput.click()" [disabled]="isUploading">
       <span class="tile-icon"><span class="ic" [style.--ic]="icon('upload')"></span></span>
       <span class="tile-text">
         <span class="tile-title">Upload</span>
@@ -131,11 +132,6 @@
       <span *ngIf="isOwnProfile && isOnChannel(video)" class="chip chip--channel">
         <span class="ic" [style.--ic]="icon('loop')"></span>Channel
       </span>
-
-      <button *ngIf="isOwnProfile && (isAuthenticated$ | async)" mat-icon-button class="delete-btn"
-        (click)="deleteVideo(video)" matTooltip="Delete video" aria-label="Delete video">
-        <mat-icon>delete</mat-icon>
-      </button>
     </div>
   </div>
 
