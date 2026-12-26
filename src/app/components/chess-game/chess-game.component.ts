@@ -12,6 +12,7 @@
 // Angular destroying/recreating the component.
 import { CommonModule } from '@angular/common';
 import { Component, ElementRef, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges, ViewChild } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
 import { Chess } from 'chess.js';
 import { Subject, filter, skip, takeUntil } from 'rxjs';
@@ -31,6 +32,7 @@ import { ChessViewStateService } from '../../services/chess/chess-view-state.ser
 import { ChessService } from '../../services/chess/chess.service';
 import { RecordingSocketService } from '../../services/socket/recording.service';
 import { ChessBoardComponent } from '../chess-board/chess-board.component';
+import { ConfirmEndStreamDialog } from '../dialogs/confirm-stream.dialog';
 import { ChessPieceIconComponent, ChessPieceType } from '../chess-piece-icon/chess-piece-icon.component';
 
 const roomFor = (id: number) => `chess:${id}`;
@@ -86,6 +88,7 @@ export class ChessGameComponent implements OnChanges, OnDestroy {
     private deviceAuth: DeviceAuthService,
     private router: Router,
     private chessViewState: ChessViewStateService,
+    private dialog: MatDialog,
   ) {
     this.socket.chessMove$.pipe(takeUntil(this.destroy$)).subscribe((p) => this.onMove(p));
     this.socket.chessEnded$.pipe(takeUntil(this.destroy$)).subscribe((p) => this.onEnded(p));
@@ -339,6 +342,27 @@ export class ChessGameComponent implements OnChanges, OnDestroy {
       .subscribe({
         next: (state) => this.applyState(state),
         error: (err) => this.showError(err?.error?.message ?? 'Could not start a game against the computer.'),
+      });
+  }
+
+  /** Resigning can't be taken back, so one wrong press mustn't do it. */
+  askToResign(): void {
+    const id = this.state?.id;
+    this.dialog
+      .open(ConfirmEndStreamDialog, {
+        panelClass: 'spotlight-panel',
+        data: {
+          title: 'Resign this game?',
+          body: 'Your opponent wins.',
+          confirmBtnText: 'Resign',
+          cancelBtnText: 'Keep playing',
+        },
+      })
+      .afterClosed()
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((yes) => {
+        // It may have ended, or another game opened, in the meantime.
+        if (yes && this.state?.id === id && this.state?.status === 'active') this.resign();
       });
   }
 

@@ -384,6 +384,16 @@ describe('WatchComponent', () => {
     });
   });
 
+  it('lets go of its buttons when they fade out, so Enter cannot press a hidden one', () => {
+    document.body.appendChild(fixture.nativeElement);
+    const button: HTMLElement = fixture.nativeElement.querySelector('.overlay button.profile');
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    component.overlayHidden = true;
+    expect(document.activeElement).toBe(document.body);
+    component.overlayHidden = false;
+  });
+
   describe('like', () => {
     let addLike: jasmine.Spy;
     const press = (key: string) =>

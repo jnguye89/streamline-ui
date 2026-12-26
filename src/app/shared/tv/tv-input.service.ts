@@ -75,6 +75,8 @@ export class TvInputService {
     const action = KEYS[key];
     if (!action) return;
     e.preventDefault();
+    // Held keys repeat only for directions (a held A must not press twice).
+    if (e.repeat && !['up', 'down', 'left', 'right'].includes(action)) return;
     // A mouse-clicked button keeps focus; drop it so Enter/Space never fire it a second time.
     const active = this.doc.activeElement;
     if (active instanceof HTMLElement && active !== this.doc.body) active.blur();

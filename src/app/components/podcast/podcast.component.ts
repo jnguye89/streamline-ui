@@ -17,6 +17,7 @@ import { StreamService } from "../../services/stream.service";
 import { DeviceAuthService, DeviceUser } from "../../services/device-auth.service";
 import { wasPressed } from "../../models/pressed-navigation";
 import { ReplayService } from "../../services/replay.service";
+import { ConfirmEndStreamDialog } from "../dialogs/confirm-stream.dialog";
 import { InvitePeopleDialog } from "../dialogs/invite-people.dialog";
 
 /** Podcasts are saved Private; you're asked who can watch once one ends. */
@@ -42,6 +43,7 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
   isRecording = false;
   isStarting = false;
   isStopping = false;
+  private isConfirmingLeave = false;
   /** "0:58", "12:04", "1:02:09": how long this recording has run. */
   elapsed = '0:00';
   /** Mic loudness, 0-100, for the meter. */
@@ -119,6 +121,29 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
     } else if (e.key === 'Escape' && !this.dialog.openDialogs.length) {
       // Otherwise it goes back a page. Never out of a recording: it has its own button.
       if (this.isRecording || this.isStarting || this.isStopping) e.preventDefault();
+    }
+  }
+
+  /** The router asks before it opens another page, whatever was pressed to get there. */
+  async canLeave(): Promise<boolean> {
+    if (!this.isRecording || this.isStopping) return true;
+    // Already asking.
+    if (this.isConfirmingLeave) return false;
+    this.isConfirmingLeave = true;
+    try {
+      const ref = this.dialog.open(ConfirmEndStreamDialog, {
+        panelClass: 'spotlight-panel',
+        data: {
+          title: 'Stop recording?',
+          body: 'Leaving this page stops your podcast and saves it as Private.',
+          confirmBtnText: 'Stop and leave',
+          cancelBtnText: 'Keep recording',
+        },
+      });
+      // Closing the page stops and saves it.
+      return !!(await firstValueFrom(ref.afterClosed()));
+    } finally {
+      this.isConfirmingLeave = false;
     }
   }
 

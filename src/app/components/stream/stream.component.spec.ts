@@ -249,16 +249,39 @@ describe('StreamComponent', () => {
     chatMessage$.complete();
   });
 
-  it('asks before ending a live', () => {
+  it('asks before leaving a live or a call', async () => {
+    const page = fixture.componentInstance;
+    const stop = spyOn(page, 'stopWebcam').and.resolveTo();
+    const open = TestBed.inject(MatDialog).open as jasmine.Spy;
+    expect(await page.canLeave()).toBeTrue();
+    expect(open).not.toHaveBeenCalled();
+
+    isLive$.next(true);
+    open.and.returnValue({ afterClosed: () => of(undefined) });
+    expect(await page.canLeave()).toBeFalse();
+    expect(stop).not.toHaveBeenCalled();
+    open.and.returnValue({ afterClosed: () => of(true) });
+    expect(await page.canLeave()).toBeTrue();
+    expect(stop).toHaveBeenCalledOnceWith(false);
+
+    isLive$.next(false);
+    spyOnProperty(page.call, 'active').and.returnValue(true);
+    open.and.returnValue({ afterClosed: () => of(false) });
+    expect(await page.canLeave()).toBeFalse();
+  });
+
+  it('asks before ending a live', async () => {
     const page = fixture.componentInstance;
     const stop = spyOn(page, 'stopWebcam').and.resolveTo();
     const open = TestBed.inject(MatDialog).open as jasmine.Spy;
     isLive$.next(true);
     open.and.returnValue({ afterClosed: () => of(false) });
     page.askToEnd();
+    await new Promise((resolve) => setTimeout(resolve));
     expect(stop).not.toHaveBeenCalled();
     open.and.returnValue({ afterClosed: () => of(true) });
     page.askToEnd();
+    await new Promise((resolve) => setTimeout(resolve));
     expect(stop).toHaveBeenCalledTimes(1);
   });
 

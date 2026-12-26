@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router } from '@angular/router';
 import { BehaviorSubject, EMPTY, Subject, of } from 'rxjs';
@@ -121,6 +122,18 @@ describe('PodcastComponent', () => {
     expect(escape()).toBeFalse();
     component.isRecording = true;
     expect(escape()).toBeTrue();
+  });
+
+  it('asks before leaving a recording', async () => {
+    await open();
+    const ask = spyOn(TestBed.inject(MatDialog), 'open').and.returnValue({ afterClosed: () => of(false) } as never);
+    expect(await component.canLeave()).toBeTrue();
+    expect(ask).not.toHaveBeenCalled();
+    component.isRecording = true;
+    expect(await component.canLeave()).toBeFalse();
+    ask.and.returnValue({ afterClosed: () => of(true) } as never);
+    expect(await component.canLeave()).toBeTrue();
+    component.isRecording = false;
   });
 
   it('starts recording, privately and not live, when Podcast was pressed on the Live page', async () => {

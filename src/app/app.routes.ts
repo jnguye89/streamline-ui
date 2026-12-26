@@ -1,5 +1,7 @@
 import { Routes, UrlMatcher, UrlSegment } from "@angular/router";
 import { WatchComponent } from "./components/watch/watch.component";
+import type { PodcastComponent } from "./components/podcast/podcast.component";
+import type { StreamComponent } from "./components/stream/stream.component";
 import { HOME_SEO } from "./services/seo.service";
 
 /**
@@ -42,6 +44,7 @@ export const routes: Routes = [
   },
   {
     path: "podcast",
+    canDeactivate: [(page: PodcastComponent) => page.canLeave()],
     data: { seo: { title: 'Record a video podcast from your couch | skriin ai TV', description: 'Invite guests, hit record and make a video podcast from your TV with skriin. Go live while you record. No computer or editing software needed.', canonicalPath: '/podcast' } },
     // Lazy-load a standalone component
     loadComponent: () =>
@@ -80,6 +83,7 @@ export const routes: Routes = [
   },
   {
     path: "stream",
+    canDeactivate: [(page: StreamComponent) => page.canLeave()],
     data: { seo: { title: 'Go live from your TV | skriin ai TV', description: 'Go live from your couch with a camera, a screen or both, and simulcast to skriin, YouTube, Twitch and Kick at the same time. No streaming PC.', canonicalPath: '/stream' } },
     loadComponent: () => import("./components/stream/stream.component").then((m) => m.StreamComponent)
   },

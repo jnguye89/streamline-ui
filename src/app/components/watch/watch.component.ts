@@ -339,6 +339,10 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
     this._overlayHidden = value;
     if (value) {
       this.renderer.addClass(document.body, 'watch-overlay-hidden');
+      // Else Enter / A would press a button nobody can see. With nothing highlighted it plays or pauses.
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && active.closest('.overlay, .header-container') &&
+        !document.body.classList.contains('get-tv-open')) active.blur();
     } else {
       this.renderer.removeClass(document.body, 'watch-overlay-hidden');
     }

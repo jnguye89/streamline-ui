@@ -376,6 +376,7 @@ export class StreamComponent
 
   /** From End until you're done with "Who can watch the replay?": nothing new starts. */
   isWrappingUp = false;
+  private isConfirmingEnd = false;
 
   /** Go live stays focusable while the page sets up, so it can have the first focus. */
   get canGoLive(): boolean {
@@ -1014,25 +1015,41 @@ export class StreamComponent
     }
   }
 
-  /** Ends the live, then (unless something went wrong) asks who can watch the replay. */
   /** A live can't be picked up again, so one wrong press mustn't end it. */
   askToEnd(): void {
-    this.dialog
-      .open(ConfirmEndStreamDialog, {
-        panelClass: 'spotlight-panel',
-        data: {
-          title: 'End your live?',
-          body: 'It stops for everyone watching.',
-          confirmBtnText: 'End live',
-          cancelBtnText: 'Keep going',
-        },
-      })
-      .afterClosed()
-      .subscribe((end) => {
-        if (end && this.isLive && !this.destroyed) void this.stopWebcam();
-      });
+    void this.confirmEnd('End your live?', 'It stops for everyone watching.', 'End live').then((end) => {
+      if (end && this.isLive && !this.destroyed) void this.stopWebcam();
+    });
   }
 
+  /** The router asks before it opens another page, whatever was pressed to get there. */
+  async canLeave(): Promise<boolean> {
+    if (this.isLive) {
+      if (!(await this.confirmEnd('End your live?', 'Leaving this page stops it for everyone watching.', 'End live'))) {
+        return false;
+      }
+      if (this.isLive) await this.stopWebcam(false);
+      return true;
+    }
+    return !this.call.active || this.confirmEnd('End your call?', 'Leaving this page hangs up.', 'End call');
+  }
+
+  private async confirmEnd(title: string, body: string, confirmBtnText: string): Promise<boolean> {
+    // Already asking.
+    if (this.isConfirmingEnd) return false;
+    this.isConfirmingEnd = true;
+    try {
+      const ref = this.dialog.open(ConfirmEndStreamDialog, {
+        panelClass: 'spotlight-panel',
+        data: { title, body, confirmBtnText, cancelBtnText: 'Keep going' },
+      });
+      return !!(await firstValueFrom(ref.afterClosed()));
+    } finally {
+      this.isConfirmingEnd = false;
+    }
+  }
+
+  /** Ends the live, then (unless something went wrong) asks who can watch the replay. */
   async stopWebcam(askAboutReplay = true): Promise<void> {
     if (!this.channelName || this.isWrappingUp) {
       return;

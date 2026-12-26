@@ -13,7 +13,7 @@ export interface ConfirmDialogData {
 }
 
 /** Words on a confirm button that mean something can't be taken back: drawn red, and focus starts on Cancel. */
-const DESTRUCTIVE = /^(delete|remove|log out|end)/i;
+const DESTRUCTIVE = /^(delete|remove|log out|end|stop|resign)/i;
 
 /**
  * The app's one confirm / notice box, drawn like the other TV dialogs (Simulcast, Account):
