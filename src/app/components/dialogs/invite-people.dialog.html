@@ -2,7 +2,7 @@
   <h2 id="inv-title" class="inv-title">{{ heading[0] }}</h2>
   <p class="inv-sub">{{ heading[1] }}</p>
 
-  <button gamepadFocusable type="button" class="inv-search" (click)="openSearch()">
+  <button type="button" class="inv-search" (click)="openSearch()">
     <mat-icon aria-hidden="true">search</mat-icon>
     <span [class.inv-search__empty]="!search.value">{{ search.value || 'Search people' }}</span>
   </button>
@@ -15,7 +15,6 @@
   <div class="inv-list">
     <button
       *ngFor="let row of shown; trackBy: trackRow"
-      gamepadFocusable
       type="button"
       class="inv-row"
       [class.inv-row--asked]="row.asked || row.joined"
@@ -38,7 +37,6 @@
   <p class="inv-error" *ngIf="error" role="alert">{{ error }}</p>
 
   <div class="inv-keys">
-    <span class="inv-key"><span class="inv-cap">A</span>Call, invite or remove</span>
-    <button type="button" class="inv-key inv-key--btn" (click)="close()"><span class="inv-cap">B</span>Back</button>
+    <button type="button" class="inv-key inv-key--btn" (click)="close()">Back</button>
   </div>
 </div>

@@ -119,7 +119,7 @@
       0 0 0 1px rgba(255, 255, 255, 0.2);
   }
 
-  &.gamepad-focused {
+  &:focus-visible {
     outline: 3px solid #fff;
     outline-offset: 3px;
   }

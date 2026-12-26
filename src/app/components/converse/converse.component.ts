@@ -2,7 +2,6 @@ import { CommonModule } from "@angular/common";
 import { Component, OnDestroy, OnInit } from "@angular/core";
 import { Conversation, type Mode, type VoiceConversation } from "@elevenlabs/client";
 import { firstValueFrom } from "rxjs";
-import { GamepadFocusableDirective } from "../../directives/gamepad-focusable.directive";
 import { ElevenLabsService } from "../../services/elevenlabs.service";
 
 type ViewState = "idle" | "connecting" | "connected" | "error";
@@ -13,7 +12,7 @@ const IDLE_BAR_LEVEL = 0.1;
 @Component({
   selector: "app-converse",
   standalone: true,
-  imports: [CommonModule, GamepadFocusableDirective],
+  imports: [CommonModule],
   templateUrl: "./converse.component.html",
   styleUrl: "./converse.component.scss",
 })

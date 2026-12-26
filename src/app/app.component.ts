@@ -8,10 +8,10 @@ import { Router, RouterModule, RouterOutlet } from "@angular/router";
 import { Observable, catchError, distinctUntilChanged, filter, first, map, of, shareReplay, switchMap, tap } from "rxjs";
 import { SearchDialogComponent } from "./components/search/search-dialog.component";
 import { DeviceAuthService } from "./services/device-auth.service";
-import { GamepadNavigationService } from "./services/gamepad-navigation.service";
-import { GamepadFocusableDirective } from "./directives/gamepad-focusable.directive";
 import { RecordingSocketService } from "./services/socket/recording.service";
 import { AgeService } from "./services/age.service";
+import { GamepadKeysService } from "./services/gamepad-keys.service";
+import { KeyboardNavigationService } from "./services/keyboard-navigation.service";
 import { BirthdayPromptService } from "./services/birthday-prompt.service";
 import { SeoService } from "./services/seo.service";
 import { GetTvComponent } from "./components/get-tv/get-tv.component";
@@ -36,7 +36,6 @@ import { ChessTurnNotificationService } from "./services/chess/chess-turn-notifi
     RouterModule,
     FlexLayoutModule,
     CommonModule,
-    GamepadFocusableDirective,
     GetTvComponent,
     UserAvatarComponent,
     PosterPlayerComponent,
@@ -81,13 +80,14 @@ export class AppComponent implements OnInit {
     public deviceAuth: DeviceAuthService,
     private router: Router,
     private dialog: MatDialog,
-    private gamepadNav: GamepadNavigationService,
     private socket: RecordingSocketService,
     private age: AgeService,
     private birthdayPrompt: BirthdayPromptService,
     private seo: SeoService,
     private users: UserService,
     private accountMenu: AccountMenuService,
+    private keyboard: KeyboardNavigationService,
+    private gamepad: GamepadKeysService,
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     private chessTurnNotifications: ChessTurnNotificationService
   ) {}
@@ -95,7 +95,9 @@ export class AppComponent implements OnInit {
   ngOnInit(): void {
     // Per-route title, description and canonical (see data.seo in app.routes.ts).
     this.seo.init();
-    this.gamepadNav.start();
+    // First, so it can drop a key press that repeats a controller press.
+    this.gamepad.start();
+    this.keyboard.start();
     // Connect the realtime socket app-wide, on launch, regardless of which
     // route the user lands on - previously this only happened inside
     // WatchComponent.ngOnInit(), so a personal "your turn" notification

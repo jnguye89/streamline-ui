@@ -11,6 +11,7 @@ import {
   ViewChild
 } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
+import { isTyping } from '../../services/gamepad-keys.service';
 import { HOME_SEO, SeoService } from '../../services/seo.service';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -46,8 +47,6 @@ import { AgoraWatchService } from '../../services/agora/agora-watch.service';
 import { LiveStream } from '../../models/live-stream.model';
 import { RecordingSocketService, ChatMessage } from '../../services/socket/recording.service';
 import { FormsModule } from '@angular/forms';
-import { GamepadFocusableDirective } from '../../directives/gamepad-focusable.directive';
-import { GamepadNavigationService } from '../../services/gamepad-navigation.service';
 import { DeviceAuthService } from '../../services/device-auth.service';
 import { SafeUrlPipe } from '../../pipes/safe-url.pipe';
 import { ChatColorPipe } from '../../pipes/chat-color.pipe';
@@ -143,7 +142,6 @@ function isGameItem<T extends { type: string }>(item: T | null | undefined): ite
     MatChipsModule,
     RouterModule,
     CommonModule,
-    GamepadFocusableDirective,
     SafeUrlPipe,
     ChatColorPipe,
     CompactCountPipe,
@@ -164,27 +162,150 @@ function isGameItem<T extends { type: string }>(item: T | null | undefined): ite
 export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('player', { static: false }) playerRef!: ElementRef<HTMLVideoElement>;
   @ViewChild('agoraContainer', { static: false }) agoraContainerRef!: ElementRef<HTMLElement>;
-  @ViewChild('nextBtn', { static: true, read: ElementRef }) nextBtnRef!: ElementRef<HTMLElement>;
   @HostListener('window:keydown', ['$event'])
   onKeyDown(e: KeyboardEvent) {
     if (this.dialog.openDialogs.length > 0) return;
+    if (isTyping(e)) return;
 
-    const t = e.target as HTMLElement | null;
-    const isTyping = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
-    if (isTyping) return;
+    this.handleKey(e);
 
-    // ArrowLeft/ArrowRight prev/next (and, during a chess game, arrow-key
-    // board navigation) are already handled by
-    // GamepadNavigationService.onKeyDown, which mirrors whatever the D-pad
-    // is currently bound to for this page (see syncDpadActionsForCurrentItem)
-    // - that's also where left/right stay bound to previous()/next() even
-    // mid-game. Handling ArrowLeft/ArrowRight again here used to
-    // double-fire previous()/next() for a single keypress outside of
-    // chess, since both listeners are active on window:keydown at once.
-    // This listener now only needs to register "the user is actively
-    // using the keyboard" for every other key, matching what
-    // onUserActivity()'s mousemove/click bindings already do for the mouse.
+    // Any key shows the overlay again, as moving or clicking the mouse does.
     this.onUserActivity();
+  }
+
+  private handleKey(e: KeyboardEvent): void {
+    // Cmd+[ is the browser's Back.
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    switch (e.key) {
+      case '[': // LB
+      case 'PageUp': // the remote's previous
+        // One video per press, however long it's held.
+        if (!e.repeat && this.hasMany && this.canGoBack) this.previous();
+        break;
+      case ']': // RB
+      case 'PageDown': // the remote's next
+        if (!e.repeat && this.hasMany) this.next();
+        break;
+      case 'j': // LT, right stick
+        this.skip(-this.BACK_S, e);
+        break;
+      case 'l': // RT, right stick
+        // Holding goes in smaller steps, to be able to stop at the right spot.
+        this.skip(e.repeat ? this.BACK_S : this.AHEAD_S, e);
+        break;
+      case 'r': // left stick up
+        this.changeVolume(this.VOLUME_STEP);
+        break;
+      case 'f': // left stick down
+        this.changeVolume(-this.VOLUME_STEP);
+        break;
+      case 'u': // View / -
+        if (!e.repeat) this.setMuted(!this.store.muted);
+        break;
+      case 'x': // X
+        if (!e.repeat) this.onLike();
+        break;
+      case 'y': // Y
+        this.playPause(e);
+        break;
+      case ' ':
+      case 'Enter': // A
+        // On a button or link they press it.
+        if (!(e.target instanceof Element && e.target.closest(this.CONTROL))) this.playPause(e);
+        break;
+    }
+  }
+
+  private changeVolume(by: number): void {
+    this.volumeLevel = Math.min(100, Math.max(0, this.volumeLevel + by));
+    this.store.setVolume(this.volumeLevel);
+    // Turning it up means wanting to hear it.
+    this.setMuted(this.store.muted && by < 0);
+  }
+
+  private setMuted(muted: boolean): void {
+    this.store.muted = muted;
+    this.applyVolume();
+    this.volumeShown = true;
+    clearTimeout(this.volumeTimer);
+    this.volumeTimer = setTimeout(() => { this.volumeShown = false; }, 1500);
+  }
+
+  /** The same level for everything that plays here: our own videos, YouTube's and live streams. */
+  private applyVolume(): void {
+    const { muted } = this.store;
+    const video = this.playerRef?.nativeElement;
+    if (video) {
+      video.volume = this.volumeLevel / 100;
+      video.muted = muted;
+    }
+    // These exist once YouTube's player is ready.
+    this.youtubePlayer?.setVolume?.(this.volumeLevel);
+    if (muted) this.youtubePlayer?.mute?.();
+    else this.youtubePlayer?.unMute?.();
+    this.agoraWatch.setVolume(muted ? 0 : this.volumeLevel);
+  }
+
+  /** Also changed with the mouse, on the video's own controls. */
+  onVolumeChange(video: HTMLVideoElement): void {
+    this.volumeLevel = Math.round(video.volume * 100);
+    this.store.setVolume(this.volumeLevel);
+    this.store.muted = video.muted;
+  }
+
+  get muted(): boolean {
+    return this.store.muted;
+  }
+
+  /** Live streams and game previews can't be paused. */
+  private playPause(e: KeyboardEvent): void {
+    if (!this.playingVod) return;
+    e.preventDefault();
+    if (e.repeat) return;
+
+    if (this.isYouTube(this.playingVod)) {
+      const player = this.youtubePlayer;
+      // 1 is playing and 3 is loading. These exist once YouTube's player is ready.
+      if ([1, 3].includes(player?.getPlayerState?.())) player.pauseVideo();
+      else player?.playVideo?.();
+    } else {
+      const video = this.playerRef?.nativeElement;
+      if (video?.paused) video.play().catch(() => { });
+      else video?.pause();
+    }
+  }
+
+  /** Rewinds or fast-forwards. Live streams and game previews have nothing to skip through. */
+  private skip(seconds: number, e: KeyboardEvent): void {
+    if (!this.playingVod) return;
+    e.preventDefault();
+    // Held keys repeat at different speeds on a keyboard and the controller.
+    const now = performance.now();
+    if (e.repeat && now - this.lastSkipAt < this.SKIP_REPEAT_MS) return;
+    const sinceLast = now - this.lastSkipAt;
+    this.lastSkipAt = now;
+
+    if (this.isYouTube(this.playingVod)) {
+      const player = this.youtubePlayer;
+      // These exist once YouTube's player is ready.
+      if (!player?.seekTo || !player.getDuration?.()) return;
+      // It reports the old time until it has loaded the new spot. Carry on from where it's headed.
+      const last = this.youtubeSkip;
+      const reported = player.getCurrentTime();
+      const loading = !!last && last.player === player && sinceLast < 5000 && Math.abs(reported - last.to) > 3;
+      const to = this.skipTarget(loading ? last.to : reported, player.getDuration(), seconds);
+      this.youtubeSkip = { player, to };
+      player.seekTo(to, true);
+    } else {
+      const video = this.playerRef?.nativeElement;
+      if (!video || !Number.isFinite(video.duration)) return;
+      video.currentTime = this.skipTarget(video.currentTime, video.duration, seconds);
+    }
+  }
+
+  /** Stops a second short of the end, so holding forward doesn't run on into the next video. */
+  private skipTarget(from: number, duration: number, seconds: number): number {
+    return Math.max(0, Math.min(from + seconds, Math.max(from, duration - 1)));
   }
 
   @HostListener('window:mousemove')
@@ -199,6 +320,15 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
     this.sendProgress(true);
   }
 
+  private readonly CONTROL = 'a, button, input, textarea, select, [tabindex]';
+  private readonly VOLUME_STEP = 5;
+  volumeShown = false;
+  private volumeTimer?: ReturnType<typeof setTimeout>;
+  private readonly BACK_S = 10;
+  private readonly AHEAD_S = 30;
+  private readonly SKIP_REPEAT_MS = 250;
+  private lastSkipAt = -Infinity;
+  private youtubeSkip: { player: unknown; to: number } | null = null;
   private destroy$ = new Subject<void>();
 
   // UI state
@@ -209,6 +339,10 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
     this._overlayHidden = value;
     if (value) {
       this.renderer.addClass(document.body, 'watch-overlay-hidden');
+      // Else Enter / A would press a button nobody can see. With nothing highlighted it plays or pauses.
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && active.closest('.overlay, .header-container') &&
+        !document.body.classList.contains('get-tv-open')) active.blur();
     } else {
       this.renderer.removeClass(document.body, 'watch-overlay-hidden');
     }
@@ -217,13 +351,10 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
   private hideTimerRef: ReturnType<typeof setTimeout> | null = null;
   private readonly HIDE_DELAY_MS = 1 * 60 * 1000;
   private readonly MIN_DURATION_S = 1 * 60;
-  // Up/down volume control on Watch (VOD only - see syncDpadActionsForCurrentItem)
-  private readonly VOLUME_STEP = 10;
-  volumeLevel = 100; // 0-100, bound in the template for the fading indicator - overwritten from PlayerStateService in the constructor below so it survives navigating away and back
-  showVolumeIndicator = false;
-  private volumeIndicatorTimer: ReturnType<typeof setTimeout> | null = null;
-  // Guards tryPlayCurrent() against overlapping calls (e.g. mashing the
-  // D-pad through several videos quickly): each call captures its own
+  /** 0-100, from PlayerStateService: applied to each video as it starts. */
+  volumeLevel = 100;
+  // Guards tryPlayCurrent() against overlapping calls (e.g. skipping
+  // through several videos quickly): each call captures its own
   // incrementing id and checks it's still the latest after every await -
   // see tryPlayCurrent() for what goes wrong without this.
   private playRequestId = 0;
@@ -359,7 +490,6 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
     private socket: RecordingSocketService,
     private dialog: MatDialog,
     private snackBar: MatSnackBar,
-    private gamepadNav: GamepadNavigationService,
     private renderer: Renderer2,
     private deviceAuth: DeviceAuthService,
     private chessService: ChessService,
@@ -369,38 +499,11 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
     private channelService: ChannelService,
     private userService: UserService,
   ) {
-    // Restore whatever volume the viewer last set (Watch's D-pad up/down -
-    // see adjustVolume()) instead of always starting back at the field
-    // initializer's 100 - without this, navigating to another tab/page and
-    // back recreates WatchComponent from scratch and silently resets volume.
     this.volumeLevel = this.store.volume;
+    this.agoraWatch.setVolume(this.store.muted ? 0 : this.volumeLevel);
   }
 
   ngOnInit() {
-    this.syncDpadActionsForCurrentItem();
-    // LT/RT: fixed app-wide seek jump (Controller Map v2) - see seekBy().
-    // Y: Play/pause - the map leaves Y unused on Watch/Yap ("nothing"),
-    // so it's free here without touching what Y does on Live/Podcast
-    // (show/hide chat) or overloading A, which stays a plain "activate
-    // whatever's focused" everywhere on this page.
-    // X: Like (Controller Map v2 calls for "X = Like, hold = Follow" on
-    // Watch) - only the straightforward like is wired here, same as the
-    // on-screen heart button; there's no hold-to-follow gesture support in
-    // GamepadNavigationService yet and no confirmed Follow feature to wire
-    // it to, so that half is left out rather than half-built. onLike()
-    // itself already no-ops for anything that isn't a plain VOD (live,
-    // chess, YouTube - see its own guard), so X is harmless to press
-    // anywhere else on this page.
-    this.gamepadNav.setAuxButtonActions({
-      lt: () => this.seekBy(-10),
-      rt: () => this.seekBy(30),
-      y: () => this.togglePlayPause(),
-      x: () => this.onLike(),
-    });
-    // Right stick left/right: continuous analog scrub (map: "push distance
-    // = speed") - same seekBy() the LT/RT taps use, just with a variable
-    // delta computed by GamepadNavigationService instead of a fixed one.
-    this.gamepadNav.setRightStickScrubAction((delta) => this.seekBy(delta));
     this.socket.connect();
 
     this.socket.recordingStopped$.pipe(takeUntil(this.destroy$)).subscribe(e => {
@@ -558,12 +661,6 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
           this.currentItem = this.playlist[this.currentIndex] ?? null;
           if (this.currentItem) this.pushHistory(this.currentItem);
           void this.tryPlayCurrent();
-          setTimeout(() => {
-            console.log('Requesting focus on next button:', this.nextBtnRef?.nativeElement);
-            if (this.nextBtnRef?.nativeElement) {
-              this.gamepadNav.requestFocus(this.nextBtnRef.nativeElement);
-            }
-          });
         }
       });
 
@@ -669,14 +766,11 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    clearTimeout(this.volumeTimer);
     this.stopProgressPing();
     this.sendProgress(true);
     this.clearAutoHide();
-    if (this.volumeIndicatorTimer) { clearTimeout(this.volumeIndicatorTimer); this.volumeIndicatorTimer = null; }
     this.youtubePlayer?.destroy?.();
-    this.gamepadNav.clearDpadActions();
-    this.gamepadNav.clearAuxButtonActions();
-    this.gamepadNav.clearRightStickScrubAction();
     this.destroy$.next();
     this.destroy$.complete();
 
@@ -724,9 +818,7 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
   // different video/stream/game mid-game - they have to resign first. This
   // guards next()/previous() themselves (rather than just the nav buttons)
   // so it covers every way to trigger them: the buttons' own click
-  // handlers, the D-pad/keyboard left-right bindings (both route through
-  // these same methods - see syncDpadActionsForCurrentItem and the
-  // window:keydown JSDoc above), and any internal auto-advance (e.g. the
+  // handlers and any internal auto-advance (e.g. the
   // recordingStopped$ subscription's unconditional next()) that would
   // otherwise be able to rip a player out of their own game.
   private blockNavigationIfSeatedInChess(): boolean {
@@ -918,7 +1010,7 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
 
     // next()/previous()/select() each fire this off with `void` rather
     // than awaiting it, so mashing through several videos quickly (e.g.
-    // D-pad right, right, right) starts a new call before an earlier one
+    // Next, Next, Next) starts a new call before an earlier one
     // has finished awaiting agoraWatch.stop()/watch()/el.play(). Every
     // reference below used to go through the live `this.currentItem`
     // field instead of a local snapshot, so an older call could resume
@@ -939,7 +1031,6 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
     await this.agoraWatch.stop();
     if (stale()) return;
     this.chatMessages = [];
-    this.syncDpadActionsForCurrentItem();
 
     const el = this.playerRef?.nativeElement;
 
@@ -1038,136 +1129,6 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
     } catch { }
   }
 
-  // The D-pad keeps paging the feed no matter what's on screen, chess
-  // included - so left/right always reach previous()/next() here, even for
-  // a live game. The board's own square-to-square cursor instead moves via
-  // the *left stick*: GamepadNavigationService only lets the stick fall
-  // through to a page-level dpadActions override when that override was
-  // registered with `includeStick` (see setDpadActions()'s doc comment) -
-  // this one deliberately isn't, so a stick tilt skips straight past these
-  // bindings to the generic spatial-focus movement underneath
-  // (GamepadNavigationService.moveFocus), which is what actually walks
-  // between the board's gamepadFocusable squares. Up/down have no
-  // page-level meaning for chess (no volume surface to adjust, unlike
-  // VOD), but still get claimed here as no-ops - left unclaimed, they'd
-  // fall through to that same generic movement too, and the D-pad would
-  // end up moving the board vertically while only being freed of it
-  // horizontally.
-  private syncDpadActionsForCurrentItem(): void {
-    this.gamepadNav.setDpadActions({
-      left: () => { this.onUserActivity(); this.previous(); },
-      right: () => { this.onUserActivity(); this.next(); },
-      // Volume only makes sense for VOD (native <video> or YouTube) - live
-      // and the chess-demo placeholder have no volume surface to adjust,
-      // so up/down are left unclaimed there and keep panning UI focus via
-      // GamepadNavigationService.moveFocus, same as before this feature.
-      ...(this.playingVod ? {
-        up: () => { this.onUserActivity(); this.adjustVolume(this.VOLUME_STEP); },
-        down: () => { this.onUserActivity(); this.adjustVolume(-this.VOLUME_STEP); },
-      } : {}),
-      // Chess: no volume surface either, but see the comment above - these
-      // still need claiming (as no-ops) purely to keep the D-pad off the
-      // board vertically too.
-      ...(this.currentItem?.type === 'chess' ? {
-        up: () => {},
-        down: () => {},
-      } : {}),
-    });
-  }
-
-  // Applies a volume step to whichever surface is actually playing (native
-  // <video>.volume, or the YouTube IFrame Player's setVolume - the two
-  // never overlap since isYouTube() is a subtype of the 'vod' currentItem
-  // this is only ever called for) and flashes the on-screen indicator.
-  private adjustVolume(delta: number): void {
-    this.volumeLevel = Math.min(100, Math.max(0, this.volumeLevel + delta));
-    // Persist immediately (not just on component teardown) so the level
-    // sticks even if the viewer navigates away via a route change that
-    // doesn't run any explicit save step.
-    this.store.setVolume(this.volumeLevel);
-    if (this.isYouTube(this.currentItem)) {
-      // Unlike togglePlayPause()/seekBy() below, this used to call
-      // setVolume() off a bare `?.` null-check on the player itself - but
-      // `new YT.Player(...)` returns a stub object immediately, before the
-      // real API attaches (see onYoutubeIframeLoad()'s onReady handler), so
-      // there's a real window where youtubePlayer is truthy but setVolume
-      // isn't a function yet. A volume press in that window threw an
-      // uncaught TypeError. Guard the method itself, same as the other two.
-      if (typeof this.youtubePlayer?.setVolume === 'function') {
-        this.youtubePlayer.setVolume(this.volumeLevel);
-      }
-    } else {
-      const video = this.playerRef?.nativeElement;
-      if (video) video.volume = this.volumeLevel / 100;
-    }
-    this.flashVolumeIndicator();
-  }
-
-  /**
-   * Y ("Play/pause" - repurposed from the map's unused Watch/Yap slot for
-   * Y, see ngOnInit): toggles whichever surface is actually playing. Only
-   * meaningful for VOD, same scoping as seekBy() below and adjustVolume()
-   * above - live/chess have no local play/pause state of their own here.
-   */
-  private togglePlayPause(): void {
-    if (!this.playingVod) return;
-    this.onUserActivity();
-
-    if (this.isYouTube(this.currentItem)) {
-      const player = this.youtubePlayer;
-      if (!player?.getPlayerState || !player?.playVideo || !player?.pauseVideo) return;
-      // YT.PlayerState.PLAYING === 1; treat anything else (paused, ended,
-      // buffering, cued) as "not playing" for toggle purposes.
-      if (player.getPlayerState() === 1) {
-        player.pauseVideo();
-      } else {
-        player.playVideo();
-      }
-      return;
-    }
-
-    const video = this.playerRef?.nativeElement;
-    if (!video) return;
-    if (video.paused) { void video.play(); } else { video.pause(); }
-  }
-
-  /**
-   * Shared by LT/RT's fixed "Jump -10s"/"Jump +30s" per tap and the right
-   * stick's continuous analog scrub (both Controller Map v2) - nudges the
-   * play position on whichever surface is actually playing by whatever
-   * delta the caller already computed. A fixed app-wide action per the
-   * map, not a per-page override - so it's a deliberate no-op for anything
-   * that isn't a seekable VOD (live and chess have no timeline to seek,
-   * same as the map's own "no-op on live streams" note for this gesture).
-   */
-  private seekBy(deltaSeconds: number): void {
-    if (!this.playingVod) return;
-    this.onUserActivity();
-
-    if (this.isYouTube(this.currentItem)) {
-      const player = this.youtubePlayer;
-      if (!player?.getCurrentTime || !player?.seekTo) return;
-      const duration = player.getDuration?.() ?? Infinity;
-      const next = Math.min(duration, Math.max(0, player.getCurrentTime() + deltaSeconds));
-      player.seekTo(next, true);
-      return;
-    }
-
-    const video = this.playerRef?.nativeElement;
-    if (!video) return;
-    const duration = Number.isNaN(video.duration) ? Infinity : video.duration;
-    video.currentTime = Math.min(duration, Math.max(0, video.currentTime + deltaSeconds));
-  }
-
-  private flashVolumeIndicator(): void {
-    this.showVolumeIndicator = true;
-    if (this.volumeIndicatorTimer) clearTimeout(this.volumeIndicatorTimer);
-    this.volumeIndicatorTimer = setTimeout(() => {
-      this.showVolumeIndicator = false;
-      this.volumeIndicatorTimer = null;
-    }, 1200);
-  }
-
   // YouTube exposes no raw playable file - only its <iframe> embed player -
   // so those items skip the <video> element entirely and render through the
   // iframe/safeUrl binding in the template instead.
@@ -1213,7 +1174,7 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
     // The item can have moved on again while the API script load above was
     // in flight (only actually slow the very first time - see
     // loadYoutubeIframeApi() - but that's exactly when a burst of quick
-    // D-pad presses is most likely to race it). Creating a player for an
+    // presses is most likely to race it). Creating a player for an
     // item that's no longer current would either collide with whatever the
     // *actual* current item's own (load) event is about to do, or end up
     // talking to an iframe that's since navigated elsewhere - the
@@ -1254,7 +1215,7 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
         onReady: (e: {
           target: { unMute: () => void; playVideo: () => void; setVolume: (v: number) => void };
         }) => {
-          e.target.unMute();
+          if (!this.store.muted) e.target.unMute();
           // A fresh YT.Player always starts at its own default volume, not
           // whatever the user last set via adjustVolume() - push the
           // current level explicitly or switching YouTube videos would
@@ -1321,7 +1282,7 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
     const aspectRatio = video.videoWidth / video.videoHeight;
     this.isPortrait = aspectRatio < 1;
     video.defaultMuted = false;
-    video.muted = false;
+    video.muted = this.store.muted;
     video.volume = this.volumeLevel / 100;
     this.applyResumeTimestamp(video);
     video.play().catch(() => { });
@@ -1532,9 +1493,8 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
     // - YouTube-sourced items don't get a like button there since there's
     // nowhere on our own backend to record a like against them, only a
     // real VOD id. Re-checked here rather than only in the template because
-    // this is now also reachable straight from the X button (see
-    // ngOnInit's setAuxButtonActions), which bypasses the template
-    // entirely.
+    // this is also reachable with the x key (see handleKey), which
+    // bypasses the template entirely.
     const item = this.playingVod;
     if (!item || this.isYouTube(item)) return;
     if (item.liked) return;
@@ -1674,7 +1634,7 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
           // surfaced anywhere. Once that happens, next()/previous() just
           // keep wrapping around whatever was already loaded - which, if
           // it happened right as the player was mid-switch, could look a
-          // lot like the d-pad "stopped working" even though it's actually
+          // lot like the buttons "stopped working" even though it's actually
           // still doing something, just never anything new.
           try {
             const existingIds = new Set(this.vodItems$.value.map(v => v.id));

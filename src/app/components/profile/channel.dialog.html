@@ -20,7 +20,7 @@
       <p class="ch-meter__hint" *ngIf="canLoop">Loop is open: it can start over after the last video.</p>
     </div>
 
-    <button gamepadFocusable type="button" class="ch-row" data-setting="enabled"
+    <button type="button" class="ch-row" data-setting="enabled"
       [attr.aria-pressed]="channel.enabled" (focus)="focused = null" (click)="toggle('enabled')">
       <span class="ch-row__text">
         <span class="ch-row__name">Channel</span>
@@ -29,7 +29,7 @@
       <span class="ch-switch" [class.ch-switch--on]="channel.enabled" aria-hidden="true"><span class="ch-switch__knob"></span></span>
     </button>
 
-    <button gamepadFocusable type="button" class="ch-row" data-setting="loop"
+    <button type="button" class="ch-row" data-setting="loop"
       [attr.aria-pressed]="looping" [class.ch-row--locked]="!canLoop" (focus)="focused = null" (click)="toggle('loop')">
       <span class="ch-ic ch-ic--lead" style="--ic: url(/assets/icons/tv/loop.svg)"></span>
       <span class="ch-row__text">
@@ -41,7 +41,7 @@
       <span *ngIf="canLoop" class="ch-switch" [class.ch-switch--on]="looping" aria-hidden="true"><span class="ch-switch__knob"></span></span>
     </button>
 
-    <button gamepadFocusable type="button" class="ch-row" data-setting="adBreaks"
+    <button type="button" class="ch-row" data-setting="adBreaks"
       [attr.aria-pressed]="channel.adBreaks" (focus)="focused = null" (click)="toggle('adBreaks')">
       <span class="ch-ic ch-ic--lead" style="--ic: url(/assets/icons/tv/ads.svg)"></span>
       <span class="ch-row__text">
@@ -51,7 +51,7 @@
       <span class="ch-switch" [class.ch-switch--on]="channel.adBreaks" aria-hidden="true"><span class="ch-switch__knob"></span></span>
     </button>
 
-    <button gamepadFocusable type="button" class="ch-row" data-setting="autoAddFree"
+    <button type="button" class="ch-row" data-setting="autoAddFree"
       [attr.aria-pressed]="channel.autoAddFree" (focus)="focused = null" (click)="toggle('autoAddFree')">
       <span class="ch-ic ch-ic--lead" style="--ic: url(/assets/icons/tv/plus.svg)"></span>
       <span class="ch-row__text">
@@ -61,7 +61,7 @@
       <span class="ch-switch" [class.ch-switch--on]="channel.autoAddFree" aria-hidden="true"><span class="ch-switch__knob"></span></span>
     </button>
 
-    <button gamepadFocusable type="button" class="ch-row" data-setting="subscribersOnly"
+    <button type="button" class="ch-row" data-setting="subscribersOnly"
       [attr.aria-pressed]="channel.subscribersOnly" (focus)="focused = null" (click)="toggle('subscribersOnly')">
       <span class="ch-ic ch-ic--lead" style="--ic: url(/assets/icons/tv/star.svg)"></span>
       <span class="ch-row__text">
@@ -76,12 +76,12 @@
 
   <section class="ch-right">
     <h3 class="ch-head">Lineup</h3>
-    <p class="ch-help">Below the line: <span class="ch-cap">A</span> puts a video on. Above it: <span class="ch-cap">A</span> moves it, <span class="ch-cap">X</span> takes it off.</p>
+    <p class="ch-help">Pick a video below the line to put it on. Pick one above it to move it with ↑ ↓.</p>
 
     <div class="ch-list">
       <p class="ch-empty" *ngIf="!lineup.length">Nothing on it yet. Pick videos below the line.</p>
 
-      <button *ngFor="let video of lineup; let i = index; trackBy: trackId" gamepadFocusable type="button"
+      <button *ngFor="let video of lineup; let i = index; trackBy: trackId" type="button"
         class="ch-video" [class.ch-video--moving]="moving?.video === video" [attr.data-video]="video.id"
         (focus)="focused = video" (click)="pick(video)">
         <span class="ch-video__n">{{ i + 1 }}</span>
@@ -95,7 +95,7 @@
         <span class="ch-line__count">{{ notOn.length }} {{ notOn.length === 1 ? 'video' : 'videos' }}</span>
       </div>
 
-      <button *ngFor="let video of notOn; trackBy: trackId" gamepadFocusable type="button"
+      <button *ngFor="let video of notOn; trackBy: trackId" type="button"
         class="ch-video ch-video--off" [class.ch-video--blocked]="blockedChip(video) === 'Unavailable'"
         [attr.data-video]="video.id" (focus)="focused = video" (click)="add(video)">
         <ng-container *ngTemplateOutlet="thumb; context: { $implicit: video }"></ng-container>
@@ -112,9 +112,8 @@
 </div>
 
 <div class="ch-keys">
-  <span class="ch-key"><span class="ch-cap">A</span>{{ moving ? 'Put it here' : 'Select' }}</span>
-  <span class="ch-key"><span class="ch-cap">X</span>Take off</span>
-  <button type="button" class="ch-key ch-key--btn" (click)="close()"><span class="ch-cap">B</span>{{ moving ? 'Put it back' : 'Close' }}</button>
+  <button type="button" class="ch-key ch-key--btn" [disabled]="!canTakeOff" (click)="takeOffFocused()">Take off</button>
+  <button type="button" class="ch-key ch-key--btn" (click)="moving ? putBack() : close()">{{ moving ? 'Put it back' : 'Close' }}</button>
 </div>
 
 <ng-template #thumb let-video>

@@ -1,9 +1,8 @@
 import { isPlatformBrowser } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, PLATFORM_ID, effect, inject, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, PLATFORM_ID, effect, inject, untracked } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { MockRoomHost } from '../../bot-or-not/data/mock-clients';
 import { BotOrNotPhoneComponent } from '../../bot-or-not/phone/bot-or-not-phone.component';
-import { GamepadNavigationService } from '../../services/gamepad-navigation.service';
 import { BOT_OR_NOT_PROVIDERS, SIM_PLAYERS } from './bot-or-not-providers';
 
 /**
@@ -40,8 +39,7 @@ import { BOT_OR_NOT_PROVIDERS, SIM_PLAYERS } from './bot-or-not-providers';
     `,
   ],
 })
-export class PlayBotOrNotPhoneComponent implements OnInit, OnDestroy {
-  private readonly gamepadNav = inject(GamepadNavigationService);
+export class PlayBotOrNotPhoneComponent {
   protected readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   protected readonly code = (inject(ActivatedRoute).snapshot.paramMap.get('code') ?? '').toUpperCase();
 
@@ -54,14 +52,5 @@ export class PlayBotOrNotPhoneComponent implements OnInit, OnDestroy {
       const id = host.phonePlayerId();
       untracked(() => host.room.setHost(id));
     });
-  }
-
-  ngOnInit(): void {
-    // Typing an answer must not be picked up by the app-wide arrow/Enter navigation.
-    this.gamepadNav.suspend();
-  }
-
-  ngOnDestroy(): void {
-    this.gamepadNav.resume();
   }
 }

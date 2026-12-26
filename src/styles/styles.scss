@@ -29,13 +29,10 @@ $my-theme:   mat.define-light-theme((
 html, body { height: 100%; }
 body { margin: 0; background: #000; font-family: Roboto, "Helvetica Neue", sans-serif; }
 
-/* Hide scrollbars everywhere, app-wide. This is a TV/gamepad-first app
-   (see .gamepad-focusable below, and GamepadNavigationService's own
-   scroll() fallback that scrollBy()'s the nearest scrollable ancestor
-   when D-pad/stick input has nowhere else to focus) - scrolling itself
-   must keep working, this only removes the visible scrollbar chrome that
-   has no place in a remote-navigated, mouse-less UI. Covers every
-   scrollable element, not just html/body, since component-level
+/* Hide scrollbars everywhere, app-wide. This is a TV-first
+   app - scrolling itself must keep working, this only removes the visible
+   scrollbar chrome. Covers every scrollable element, not just html/body,
+   since component-level
    `overflow: auto` containers (chat, calls, podcast, read, etc.) each
    render their own native scrollbar otherwise. */
 * {
@@ -101,55 +98,14 @@ body {
   background: rgba(0, 0, 0, 0.45) !important;
 }
 
-/* Gamepad (PS4 controller, etc.) focus highlight for TV navigation */
-.gamepad-focusable {
-  border-radius: var(--radius);
-  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
-
-  &:focus {
-    outline: none;
-  }
-}
-
-.gamepad-focused {
-  outline: none !important;
-  transform: scale(1.05);
-  background-color: rgba(255, 255, 255, 0.08) !important;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.3) !important;
-  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
-  position: relative;
-  z-index: 1;
-}
-
-app-stream {
-  select.gamepad-selecting {
-    outline: 3px solid var(--panel-edit);
-    outline-offset: 2px;
-    background-color: color-mix(
-      in srgb,
-      var(--panel-control) 80%,
-      var(--panel-edit)
-    );
-  }
-
-  input.gamepad-adjusting {
-    outline: 3px solid var(--panel-edit);
-    outline-offset: 4px;
-    accent-color: var(--panel-edit);
-  }
-
-  .volume-control:has(input.gamepad-adjusting) label {
-    color: var(--panel-edit);
-
-    &::after {
-      margin-left: 10px;
-      content: "ADJUSTING · ← → volume · A done · B cancel";
-      font-size: 0.72rem;
-      font-weight: 700;
-      letter-spacing: 0.04em;
-      white-space: nowrap;
-    }
-  }
+/* Where the keyboard is. Material and most browsers' defaults are too faint for a TV; a component
+   that draws its own :focus-visible style still wins over this. */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+[tabindex]:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
 }
 
 .spotlight-panel {

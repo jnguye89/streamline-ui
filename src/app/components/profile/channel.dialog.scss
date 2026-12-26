@@ -111,9 +111,7 @@
   text-align: left;
   cursor: pointer;
 
-  // !important: beats the app-wide faint .gamepad-focused ring.
-  &:focus-visible,
-  &.gamepad-focused {
+  &:focus-visible {
     outline: none;
     transform: none;
     box-shadow: 0 0 0 4px #fff !important;
@@ -321,20 +319,9 @@
     color: inherit;
     font: inherit;
     cursor: pointer;
-  }
-}
 
-.ch-cap {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  box-sizing: border-box;
-  border: 2px solid rgba(255, 255, 255, 0.75);
-  border-radius: 50%;
-  font-size: 13px;
-  font-weight: 700;
-  vertical-align: middle;
+    &:disabled { opacity: 0.4; cursor: default; }
+  }
 }
 
 @media (max-width: 1100px) {

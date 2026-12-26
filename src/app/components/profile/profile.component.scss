@@ -45,6 +45,11 @@
   margin-bottom: var(--gap);
 }
 
+// On the TV box.
+.tiles--no-upload {
+  grid-template-columns: 305fr 305fr 410fr 380fr;
+}
+
 // Viewer: four tiles lined up with the four card columns.
 .tiles--viewer {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -77,10 +82,7 @@
     background: #222226;
   }
 
-  // !important: the app-wide .gamepad-focused rule (styles.scss) forces a
-  // faint 2px ring with !important; the handoff wants a solid white one.
-  &:focus-visible,
-  &.gamepad-focused {
+  &:focus-visible {
     box-shadow: 0 0 0 4px #fff !important;
   }
 
@@ -155,18 +157,11 @@
   cursor: pointer; // clicking the card (or A/Enter) toggles playback - see onTileClick
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 
-  &:focus-visible,
-  &.gamepad-focused {
+  &:focus-visible {
     outline: none;
     transform: scale(1.04);
-    box-shadow: 0 0 0 4px #fff !important; // beats the app-wide .gamepad-focused ring
+    box-shadow: 0 0 0 4px #fff !important;
     z-index: 1;
-  }
-
-  &:hover .delete-btn,
-  &:focus-visible .delete-btn,
-  &.gamepad-focused .delete-btn {
-    opacity: 1;
   }
 }
 
@@ -295,17 +290,6 @@
   cursor: pointer;
 }
 
-.delete-btn {
-  position: absolute;
-  top: px(10);
-  right: px(10);
-  color: #fff;
-  background: rgba(0, 0, 0, 0.55);
-  opacity: 0;
-  transform: scale(0.8);
-  transition: opacity 0.2s ease;
-}
-
 // ---- Key line: 1920 x 60, pinned to the bottom ----
 .keyline {
   position: fixed;
@@ -346,32 +330,9 @@
   }
 }
 
-.cap {
-  display: inline-grid;
-  place-items: center;
-  min-width: max(22px, #{px(32)});
-  height: max(22px, #{px(32)});
-  box-sizing: border-box;
-  border: 2px solid rgba(255, 255, 255, 0.75);
-  border-radius: 50%;
-  font-size: 0.68em;
-  font-weight: 700;
-
-  &--sq {
-    padding: 0 px(4);
-    border-radius: px(7);
-  }
-}
-
 .dots {
   font-weight: 700;
   letter-spacing: -1px;
-}
-
-.keyline-sep {
-  width: 1px;
-  height: 45%;
-  background: rgba(255, 255, 255, 0.25);
 }
 
 // ---- Kept from before ----
@@ -418,7 +379,7 @@
     background: rgba(255, 255, 255, 0.5);
   }
 
-  &:not(.gamepad-focused) {
+  &:not(:focus-visible) {
     outline: none !important;
     box-shadow: none !important;
   }

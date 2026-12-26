@@ -7,8 +7,7 @@
 // It's the real TV screen (BotOrNotTvComponent) on its own mock room of
 // simulated players - the same room /play/bot-or-not opens with - started
 // straight away and replayed when it ends. BOT_OR_NOT_TV_DEMO tells the TV
-// to take no keyboard/controller input (it would grab the watch page's keys
-// and pads) and to hide the host-only chrome. The TV stage already scales its
+// to take no keyboard input (it would grab the watch page's keys) and to hide the host-only chrome. The TV stage already scales its
 // 1920×1080 picture to whatever box it's given.
 //
 // Pure decoration: actually playing is delegated back up via `join`, which
@@ -19,7 +18,6 @@ import { Component, DestroyRef, EventEmitter, Output, PLATFORM_ID, effect, injec
 import { HOST_GAME_CLIENT } from '../../bot-or-not/data/game-client';
 import { MockRoomHost } from '../../bot-or-not/data/mock-clients';
 import { BOT_OR_NOT_TV_DEMO, BotOrNotTvComponent } from '../../bot-or-not/tv/bot-or-not-tv.component';
-import { GamepadFocusableDirective } from '../../directives/gamepad-focusable.directive';
 import { BOT_OR_NOT_PROVIDERS, SIM_PLAYERS } from '../play-bot-or-not/bot-or-not-providers';
 
 // Time on the final scores before the next game starts.
@@ -28,7 +26,7 @@ const PLAY_AGAIN_MS = 8000;
 @Component({
   selector: 'app-bot-or-not-demo',
   standalone: true,
-  imports: [BotOrNotTvComponent, GamepadFocusableDirective],
+  imports: [BotOrNotTvComponent],
   // Its own room (and tick loop), separate from /play/bot-or-not's.
   providers: [...BOT_OR_NOT_PROVIDERS, { provide: BOT_OR_NOT_TV_DEMO, useValue: true }],
   templateUrl: './bot-or-not-demo.component.html',

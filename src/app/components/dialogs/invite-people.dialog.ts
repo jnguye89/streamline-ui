@@ -1,11 +1,9 @@
 import { Component, Inject, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormControl } from '@angular/forms';
-import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef, MatDialogState } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { Subject, combineLatest, filter, firstValueFrom, map, startWith, take, takeUntil } from 'rxjs';
-import { GamepadFocusableDirective } from '../../directives/gamepad-focusable.directive';
-import { GamepadNavigationService } from '../../services/gamepad-navigation.service';
 import { DeviceAuthService } from '../../services/device-auth.service';
 import { UserService } from '../../services/user.service';
 import { RtmService } from '../../services/agora/rtm.service';
@@ -32,7 +30,7 @@ export interface CallChoice {
 interface InviteRow {
   user: Auth0User;
   online: boolean;
-  /** Asked to join: A again takes the ask back. */
+  /** Asked to join: picking them again takes the ask back. */
   asked: boolean;
   /** In the call already. */
   joined: boolean;
@@ -47,7 +45,7 @@ const HEADINGS = {
 
 /**
  * Invite people, or Call someone (handoff). Search, then one row per person: Call if
- * they are on now, Invite if not. A asks them; A again takes it back. B closes.
+ * they are on now, Invite if not. Picking them asks; again takes it back.
  * The "Anyone else" QR / join code column is not built yet.
  */
 @Component({
@@ -55,7 +53,7 @@ const HEADINGS = {
   selector: 'app-invite-people-dialog',
   templateUrl: './invite-people.dialog.html',
   styleUrl: './invite-people.dialog.scss',
-  imports: [CommonModule, MatDialogModule, MatIconModule, GamepadFocusableDirective],
+  imports: [CommonModule, MatDialogModule, MatIconModule],
 })
 export class InvitePeopleDialog implements OnInit, OnDestroy {
   rows: InviteRow[] = [];
@@ -72,7 +70,6 @@ export class InvitePeopleDialog implements OnInit, OnDestroy {
     @Inject(MAT_DIALOG_DATA) private readonly data: InvitePeopleData,
     private readonly ref: MatDialogRef<InvitePeopleDialog, CallChoice>,
     private readonly dialog: MatDialog,
-    private readonly gamepadNav: GamepadNavigationService,
     private readonly deviceAuth: DeviceAuthService,
     private readonly userService: UserService,
     private readonly rtm: RtmService,
@@ -80,17 +77,7 @@ export class InvitePeopleDialog implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    this.gamepadNav.clearFocus();
-    this.gamepadNav.clearAuxButtonActions();
-    this.claimBack();
     void this.load();
-  }
-
-  private claimBack(): void {
-    this.gamepadNav.setBackAction(() => {
-      this.ref.close();
-      return true;
-    });
   }
 
   /** The people whose name has what was typed; everyone when nothing was. */
@@ -129,14 +116,9 @@ export class InvitePeopleDialog implements OnInit, OnDestroy {
         },
       },
     });
-    // The keyboard gives B up as it goes.
-    keyboard.afterClosed().subscribe(() => {
-      if (this.ref.getState() === MatDialogState.OPEN) this.claimBack();
-    });
   }
 
   ngOnDestroy(): void {
-    this.gamepadNav.setBackAction(null);
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -183,7 +165,7 @@ export class InvitePeopleDialog implements OnInit, OnDestroy {
     };
   }
 
-  /** A on a row: call / invite them, or take it back. */
+  /** A row: call / invite them, or take it back. */
   async toggle(row: InviteRow): Promise<void> {
     const { channel, call } = this.data;
     if (!channel) {
@@ -217,7 +199,7 @@ export class InvitePeopleDialog implements OnInit, OnDestroy {
 
   presence(row: InviteRow): string {
     if (row.joined) return 'In the call';
-    if (row.asked) return row.online ? 'Ringing · A to hang up' : 'Invited · A to take back';
+    if (row.asked) return row.online ? 'Ringing · press to hang up' : 'Invited · press to take back';
     return row.online ? 'On skriin now' : 'Not on right now';
   }
 

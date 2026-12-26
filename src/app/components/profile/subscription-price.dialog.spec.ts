@@ -3,7 +3,6 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { of, Subject, throwError } from 'rxjs';
 import { SubscriptionPriceDialog } from './subscription-price.dialog';
 import { SubscriptionService } from '../../services/subscription.service';
-import { GamepadNavigationService } from '../../services/gamepad-navigation.service';
 import { digitsToPrice, priceChoices, priceToDigits } from '../../models/subscription.model';
 
 describe('subscription price helpers', () => {
@@ -24,19 +23,15 @@ describe('SubscriptionPriceDialog', () => {
   let fixture: ComponentFixture<SubscriptionPriceDialog>;
   let dialog: SubscriptionPriceDialog;
   let subscriptions: jasmine.SpyObj<SubscriptionService>;
-  let nav: jasmine.SpyObj<GamepadNavigationService>;
+  let keys: Subject<KeyboardEvent>;
   let ref: jasmine.SpyObj<MatDialogRef<SubscriptionPriceDialog, number>>;
-  const previousBack = () => false;
 
   beforeEach(() => {
     subscriptions = jasmine.createSpyObj('SubscriptionService', ['setPrice']);
     subscriptions.setPrice.and.callFake((priceCents: number) => of({ priceCents }));
-    nav = jasmine.createSpyObj('GamepadNavigationService', [
-      'clearFocus', 'getBackAction', 'setBackAction', 'setDpadActions', 'clearDpadActions',
-      'setActivateAction', 'clearActivateAction', 'requestFocus', 'register', 'unregister',
-    ]);
-    nav.getBackAction.and.returnValue(previousBack);
-    ref = jasmine.createSpyObj('MatDialogRef', ['close', 'backdropClick']);
+    ref = jasmine.createSpyObj('MatDialogRef', ['close', 'backdropClick', 'keydownEvents']);
+    keys = new Subject<KeyboardEvent>();
+    ref.keydownEvents.and.returnValue(keys);
     ref.backdropClick.and.returnValue(new Subject<MouseEvent>());
 
     TestBed.configureTestingModule({
@@ -45,7 +40,6 @@ describe('SubscriptionPriceDialog', () => {
         { provide: MAT_DIALOG_DATA, useValue: { priceCents: 499 } },
         { provide: MatDialogRef, useValue: ref },
         { provide: SubscriptionService, useValue: subscriptions },
-        { provide: GamepadNavigationService, useValue: nav },
       ],
     });
     fixture = TestBed.createComponent(SubscriptionPriceDialog);
@@ -53,9 +47,8 @@ describe('SubscriptionPriceDialog', () => {
     fixture.detectChanges();
   });
 
-  const backAction = () => nav.setBackAction.calls.mostRecent().args[0]!;
-  const dpad = () => nav.setDpadActions.calls.mostRecent().args[0];
-  const activate = () => nav.setActivateAction.calls.mostRecent().args[0]!;
+  const escape = () => keys.next(new KeyboardEvent('keydown', { key: 'Escape' }));
+  const press = (key: string) => dialog.onKey(new KeyboardEvent('keydown', { key }));
 
   it('saves a preset when picked', () => {
     dialog.pick(999);
@@ -75,30 +68,29 @@ describe('SubscriptionPriceDialog', () => {
     expect(dialog.error).toContain('Couldn’t save');
   });
 
-  it('sets your own price with the arrows and saves it with A', () => {
+  it('sets your own price with the arrows and saves it', () => {
     dialog.openOwn();
     expect(dialog.digits).toEqual([0, 4, 9, 9]);
     expect(dialog.cursor).toBe(1); // on the dollars
-    dpad().up!(); // $5.99
-    dpad().up!(); // $6.99
-    dpad().right!(); // to the dimes
-    dpad().down!(); // $6.89
+    press('ArrowUp'); // $5.99
+    press('ArrowUp'); // $6.99
+    press('ArrowRight'); // to the dimes
+    press('ArrowDown'); // $6.89
     expect(dialog.digits).toEqual([0, 6, 8, 9]);
-    activate()();
+    dialog.saveOwn();
     expect(subscriptions.setPrice).toHaveBeenCalledWith(689);
     expect(dialog.price).toBe(689);
     expect(dialog.view).toBe('pick');
-    expect(nav.clearDpadActions).toHaveBeenCalled();
   });
 
   it('wraps a digit from 9 to 0 and stops at the ends', () => {
     dialog.openOwn();
-    dpad().right!();
-    dpad().right!();
-    dpad().right!();
-    dpad().right!();
+    press('ArrowRight');
+    press('ArrowRight');
+    press('ArrowRight');
+    press('ArrowRight');
     expect(dialog.cursor).toBe(3);
-    dpad().up!(); // the cents' 9 wraps to 0
+    press('ArrowUp'); // the cents' 9 wraps to 0
     expect(dialog.digits[3]).toBe(0);
   });
 
@@ -117,17 +109,12 @@ describe('SubscriptionPriceDialog', () => {
     expect(dialog.digits).toEqual([1, 2, 5, 0]);
   });
 
-  it('goes back from your own price to the list with B, then closes with the price', () => {
+  it('goes back from your own price to the list with Escape, then closes with the price', () => {
     dialog.openOwn();
-    backAction()();
+    escape();
     expect(dialog.view).toBe('pick');
     expect(ref.close).not.toHaveBeenCalled();
-    backAction()();
+    escape();
     expect(ref.close).toHaveBeenCalledWith(499);
-  });
-
-  it('puts back what B did before when it closes', () => {
-    fixture.destroy();
-    expect(nav.setBackAction).toHaveBeenCalledWith(previousBack);
   });
 });

@@ -1,5 +1,5 @@
 import { CommonModule } from "@angular/common";
-import { AfterViewInit, Component, ElementRef, inject, OnDestroy, OnInit, ViewChild, ViewEncapsulation } from "@angular/core";
+import { AfterViewInit, Component, ElementRef, HostListener, inject, OnDestroy, OnInit, ViewChild, ViewEncapsulation } from "@angular/core";
 import { CallOrchestratorService } from "../../services/agora/call-orchestrator.service";
 import { RtmService } from "../../services/agora/rtm.service";
 import { concatMap, filter, firstValueFrom, Observable, of, Subject, take, takeUntil } from "rxjs";
@@ -8,16 +8,16 @@ import { UserService } from "../../services/user.service";
 import { AgoraService } from "../../services/agora/agora.service";
 import { RtcService } from "../../services/agora/rtc.service";
 import { MatDialog } from "@angular/material/dialog";
+import { isTyping } from "../../services/gamepad-keys.service";
 import { AcceptCallModal } from "./../calls/accept-call.components";
 import { MatButtonModule } from "@angular/material/button";
 import { MatSnackBar } from "@angular/material/snack-bar";
 import { RecordingSocketService } from "../../services/socket/recording.service";
 import { StreamService } from "../../services/stream.service";
 import { DeviceAuthService, DeviceUser } from "../../services/device-auth.service";
-import { GamepadFocusableDirective } from "../../directives/gamepad-focusable.directive";
-import { GamepadNavigationService } from "../../services/gamepad-navigation.service";
 import { wasPressed } from "../../models/pressed-navigation";
 import { ReplayService } from "../../services/replay.service";
+import { ConfirmEndStreamDialog } from "../dialogs/confirm-stream.dialog";
 import { InvitePeopleDialog } from "../dialogs/invite-people.dialog";
 
 /** Podcasts are saved Private; you're asked who can watch once one ends. */
@@ -27,15 +27,14 @@ const PODCAST_VISIBILITY = { visibility: 'private' as const, rentPriceCents: nul
   selector: "app-podcast",
   standalone: true,
   encapsulation: ViewEncapsulation.None,
-  imports: [CommonModule, MatButtonModule, GamepadFocusableDirective],
+  imports: [CommonModule, MatButtonModule],
   templateUrl: "./podcast.component.html",
   styleUrl: "./podcast.component.scss",
 })
 export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
   private dialog = inject(MatDialog);
   private replay = inject(ReplayService);
-  private gamepadNavigation = inject(GamepadNavigationService);
-  // Mic on/off for the local preview stream (LB, or the LB button in the bar).
+  // Mic on/off for the local preview stream (LB, or the button in the bar).
   micMuted = false;
   private destroy$ = new Subject<void>();
   private userId: number | undefined;
@@ -44,6 +43,7 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
   isRecording = false;
   isStarting = false;
   isStopping = false;
+  private isConfirmingLeave = false;
   /** "0:58", "12:04", "1:02:09": how long this recording has run. */
   elapsed = '0:00';
   /** Mic loudness, 0-100, for the meter. */
@@ -111,16 +111,40 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
     void this.rtc.toggleMic(this.micMuted);
   }
 
-  /** The page's controller buttons; dialogs take them over and give them back. */
-  private claimGamepad(): void {
-    this.gamepadNavigation.setAuxButtonActions({ lb: () => this.toggleMic() });
-    // B: while recording, nothing (Stop and save is its own action);
-    // otherwise back to your profile.
-    this.gamepadNavigation.setBackAction(() => {
-      if (this.isRecording || this.isStarting) return false;
-      void this.router.navigate(['/profile']);
-      return true;
-    });
+  /** The same key as on the Live page. The others there have nothing to change here: it's only the webcam. */
+  @HostListener('window:keydown', ['$event'])
+  onKeyDown(e: KeyboardEvent): void {
+    if (e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || isTyping(e)) return;
+    if (e.key === '[') {
+      // Also under a dialog: muting can't wait for it to close.
+      this.toggleMic();
+    } else if (e.key === 'Escape' && !this.dialog.openDialogs.length) {
+      // Otherwise it goes back a page. Never out of a recording: it has its own button.
+      if (this.isRecording || this.isStarting || this.isStopping) e.preventDefault();
+    }
+  }
+
+  /** The router asks before it opens another page, whatever was pressed to get there. */
+  async canLeave(): Promise<boolean> {
+    if (!this.isRecording || this.isStopping) return true;
+    // Already asking.
+    if (this.isConfirmingLeave) return false;
+    this.isConfirmingLeave = true;
+    try {
+      const ref = this.dialog.open(ConfirmEndStreamDialog, {
+        panelClass: 'spotlight-panel',
+        data: {
+          title: 'Stop recording?',
+          body: 'Leaving this page stops your podcast and saves it as Private.',
+          confirmBtnText: 'Stop and leave',
+          cancelBtnText: 'Keep recording',
+        },
+      });
+      // Closing the page stops and saves it.
+      return !!(await firstValueFrom(ref.afterClosed()));
+    } finally {
+      this.isConfirmingLeave = false;
+    }
   }
 
   /** Invite people into the recording (same dialog as the live). */
@@ -132,14 +156,10 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
         autoFocus: false,
         maxWidth: '94vw',
         data: { channel: this.channelName },
-      })
-      .afterClosed()
-      .subscribe(() => this.claimGamepad());
+      });
   }
 
   async ngOnInit() {
-    this.claimGamepad();
-
     this.isAuthenticated$.pipe(
       takeUntil(this.destroy$)).subscribe(isAuthenticated => {
         isAuthenticated ? this.init() : this.login();
@@ -230,10 +250,8 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
       this.channelName = '';
       await this.replay.ask(saved, 'podcast', () => !this.destroyed);
       if (this.destroyed) return;
-      // It took the controller buttons and focus; take them back.
-      this.claimGamepad();
-      const here = document.querySelector<HTMLElement>('app-podcast .cam-action--here');
-      if (here) this.gamepadNavigation.requestFocus(here);
+      // It took the focus; take it back.
+      document.querySelector<HTMLElement>('app-podcast .cam-action--here')?.focus();
     } catch (e) {
       console.error('stopAndSave failed', e);
       this.snack.open("Couldn't stop the recording. Try again.", 'Dismiss', { duration: 6000, verticalPosition: 'top' });
@@ -354,8 +372,6 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
     this.destroyed = true;
     this.destroy$.next();
     this.destroy$.complete();
-    this.gamepadNavigation.clearAuxButtonActions();
-    this.gamepadNavigation.setBackAction(null);
     this.localStream?.getTracks().forEach(t => t.stop());
     clearInterval(this.recTimer);
     if (this.meterFrame) cancelAnimationFrame(this.meterFrame);

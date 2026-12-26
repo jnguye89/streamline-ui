@@ -3,6 +3,7 @@ import {
   AfterViewInit,
   Component,
   ElementRef,
+  HostListener,
   OnDestroy,
   OnInit,
   ViewChild,
@@ -13,6 +14,7 @@ import { FormsModule } from "@angular/forms";
 import { FlexLayoutModule } from "@angular/flex-layout";
 import { MatButtonModule } from "@angular/material/button";
 import { MatDialog } from "@angular/material/dialog";
+import { isTyping } from "../../services/gamepad-keys.service";
 import { MatIconModule } from "@angular/material/icon";
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Router } from "@angular/router";
@@ -26,9 +28,7 @@ import {
   tap,
 } from "rxjs";
 import { DeviceAuthService } from "../../services/device-auth.service";
-import { GamepadFocusableDirective } from "../../directives/gamepad-focusable.directive";
 import { ChatColorPipe } from "../../pipes/chat-color.pipe";
-import { GamepadNavigationService } from "../../services/gamepad-navigation.service";
 import { MediaInputService } from "../../services/media-input.service";
 import { RtcStreamService } from "../../services/agora/rtc-stream.service";
 import { SavedRecording, StreamService } from "../../services/stream.service";
@@ -54,6 +54,7 @@ import {
 } from "../../services/socket/recording.service";
 import { wasPressed } from "../../models/pressed-navigation";
 import { ReplayService } from "../../services/replay.service";
+import { ConfirmEndStreamDialog } from "../dialogs/confirm-stream.dialog";
 import { CallChoice, InvitePeopleData, InvitePeopleDialog } from "../dialogs/invite-people.dialog";
 import { AcceptCallModal } from "../calls/accept-call.components";
 import { Auth0User } from "../../models/auth0-user.model";
@@ -118,7 +119,6 @@ type SetupAction = 'live' | 'podcast' | 'call';
     MatButtonModule,
     MatIconModule,
     MatProgressSpinnerModule,
-    GamepadFocusableDirective,
     ChatColorPipe,
   ],
   providers: [CallSessionService],
@@ -144,7 +144,7 @@ export class StreamComponent
     if (el === this.goLiveElement) return;
     this.goLiveElement = el;
     // After this render: focusing changes the panel.
-    if (el) void Promise.resolve().then(() => el.isConnected && this.gamepadNavigation.requestFocus(el));
+    if (el) void Promise.resolve().then(() => el.isConnected && el.focus());
   }
   private goLiveElement: HTMLElement | undefined;
 
@@ -219,7 +219,6 @@ export class StreamComponent
     private readonly streamService: StreamService,
     public readonly deviceAuth: DeviceAuthService,
     private readonly router: Router,
-    private readonly gamepadNavigation: GamepadNavigationService,
     private readonly rtcStreamService: RtcStreamService,
     private readonly socket: RecordingSocketService,
     public readonly mediaInput: MediaInputService,
@@ -273,31 +272,6 @@ export class StreamComponent
       this.callNotice = message;
       // Hanging up closes the tracks the preview was showing.
       void this.restorePreview();
-    });
-
-    this.claimGamepad();
-  }
-
-  /** The page's controller buttons; dialogs take them over and give them back. */
-  private claimGamepad(): void {
-    // Controller Map v2 (Live broadcaster layer): X swaps the
-    // primary/facecam pairing (only meaningful, and only wired up
-    // on-screen, while Screen + cam is active); Y advances Webcam -> Screen
-    // -> Screen+cam; LB/RB mute the mic/screen audio.
-    this.gamepadNavigation.setAuxButtonActions({
-      x: () => {
-        if (this.displayMode === 'screen-cam') void this.swapSources();
-      },
-      y: () => void this.cycleDisplayMode(),
-      lb: () => this.toggleMicrophoneMute(),
-      rb: () => this.toggleGameMute(),
-    });
-    // B: back to your profile (key line). Not while live - ending the
-    // stream is its own, confirmed action.
-    this.gamepadNavigation.setBackAction(() => {
-      if (this.isLive || this.isStarting || this.call.active) return false;
-      void this.router.navigate(['/profile']);
-      return true;
     });
   }
 
@@ -368,9 +342,9 @@ export class StreamComponent
   /** Invite people into the live or the call (handoff: live > Invite people). */
   openInvite(): void {
     if (this.call.status === 'on') {
-      this.openPeople({ channel: this.call.channel, call: this.call }).subscribe(() => this.claimGamepad());
+      this.openPeople({ channel: this.call.channel, call: this.call }).subscribe();
     } else if (this.channelName && this.isLive) {
-      this.openPeople({ channel: this.channelName }).subscribe(() => this.claimGamepad());
+      this.openPeople({ channel: this.channelName }).subscribe();
     }
   }
 
@@ -402,6 +376,7 @@ export class StreamComponent
 
   /** From End until you're done with "Who can watch the replay?": nothing new starts. */
   isWrappingUp = false;
+  private isConfirmingEnd = false;
 
   /** Go live stays focusable while the page sets up, so it can have the first focus. */
   get canGoLive(): boolean {
@@ -421,7 +396,6 @@ export class StreamComponent
     if (this.isLive || this.isStarting || this.isWrappingUp || this.call.active) return;
     this.callNotice = null;
     this.openPeople({}).subscribe((choice) => {
-      this.claimGamepad();
       if (choice) void this.startCall(choice);
     });
   }
@@ -525,7 +499,7 @@ export class StreamComponent
         tap((choice) => {
           // Back on the button it was opened from; a call brings its own buttons.
           if (!choice && opener instanceof HTMLElement && opener.isConnected && opener !== document.body) {
-            this.gamepadNavigation.requestFocus(opener);
+            opener.focus();
           }
         }),
       );
@@ -878,22 +852,43 @@ export class StreamComponent
     await this.selectOverlayVideo(this.screenDeviceId);
   }
 
-  /**
-   * Y: advance through the fixed Webcam -> Screen -> Screen+cam cycle
-   * (Controller Map v2's "Next layout"). Skips any mode whose required
-   * device isn't available, same guard each select*Mode() already applies
-   * on its own; a full lap with everything unavailable is a no-op.
-   */
-  async cycleDisplayMode(): Promise<void> {
+  /** Webcam, then Screen, then Screen + cam, skipping what has no device. */
+  private async nextLayout(): Promise<void> {
     const order: DisplayMode[] = ['webcam', 'screen', 'screen-cam'];
     const start = order.indexOf(this.displayMode);
-    for (let step = 1; step <= order.length; step++) {
+    for (let step = 1; step < order.length; step++) {
       const next = order[(start + step) % order.length];
       if (next === 'webcam' && this.webcamDeviceId) return this.selectWebcamMode();
       if (next === 'screen' && this.screenDeviceId) return this.selectScreenMode();
-      if (next === 'screen-cam' && this.webcamDeviceId && this.screenDeviceId) {
-        return this.selectScreenCamMode();
-      }
+      if (next === 'screen-cam' && this.webcamDeviceId && this.screenDeviceId) return this.selectScreenCamMode();
+    }
+  }
+
+  /** Shortcuts for the live bar, wherever the highlight is. They do what its buttons do, when those are on. */
+  @HostListener('window:keydown', ['$event'])
+  onKeyDown(e: KeyboardEvent): void {
+    if (e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    if (isTyping(e)) return;
+    // Muting can't wait for a dialog to close; the rest can.
+    const inDialog = this.dialog.openDialogs.length > 0;
+    const canChangePicture = !inDialog && !this.isApplyingInputs && !this.isStarting;
+    switch (e.key) {
+      case '[': // LB
+        this.toggleMicrophoneMute();
+        break;
+      case ']': // RB
+        this.toggleGameMute();
+        break;
+      case 'x': // X
+        if (canChangePicture && this.displayMode === 'screen-cam') void this.swapSources();
+        break;
+      case 'y': // Y
+        if (canChangePicture) void this.nextLayout();
+        break;
+      case 'Escape': // B
+        // Otherwise it goes back a page. Never out of a live or a call: they have their own button.
+        if (!inDialog && (this.isLive || this.isStarting || this.isWrappingUp || this.call.active)) e.preventDefault();
+        break;
     }
   }
 
@@ -1020,6 +1015,40 @@ export class StreamComponent
     }
   }
 
+  /** A live can't be picked up again, so one wrong press mustn't end it. */
+  askToEnd(): void {
+    void this.confirmEnd('End your live?', 'It stops for everyone watching.', 'End live').then((end) => {
+      if (end && this.isLive && !this.destroyed) void this.stopWebcam();
+    });
+  }
+
+  /** The router asks before it opens another page, whatever was pressed to get there. */
+  async canLeave(): Promise<boolean> {
+    if (this.isLive) {
+      if (!(await this.confirmEnd('End your live?', 'Leaving this page stops it for everyone watching.', 'End live'))) {
+        return false;
+      }
+      if (this.isLive) await this.stopWebcam(false);
+      return true;
+    }
+    return !this.call.active || this.confirmEnd('End your call?', 'Leaving this page hangs up.', 'End call');
+  }
+
+  private async confirmEnd(title: string, body: string, confirmBtnText: string): Promise<boolean> {
+    // Already asking.
+    if (this.isConfirmingEnd) return false;
+    this.isConfirmingEnd = true;
+    try {
+      const ref = this.dialog.open(ConfirmEndStreamDialog, {
+        panelClass: 'spotlight-panel',
+        data: { title, body, confirmBtnText, cancelBtnText: 'Keep going' },
+      });
+      return !!(await firstValueFrom(ref.afterClosed()));
+    } finally {
+      this.isConfirmingEnd = false;
+    }
+  }
+
   /** Ends the live, then (unless something went wrong) asks who can watch the replay. */
   async stopWebcam(askAboutReplay = true): Promise<void> {
     if (!this.channelName || this.isWrappingUp) {
@@ -1031,9 +1060,8 @@ export class StreamComponent
       if (saved && askAboutReplay && !this.destroyed) {
         await this.replay.ask(saved, 'live', () => !this.destroyed);
         if (this.destroyed) return;
-        // It took the controller buttons and focus; take them back.
-        this.claimGamepad();
-        if (this.goLiveElement?.isConnected) this.gamepadNavigation.requestFocus(this.goLiveElement);
+        // It took the focus; take it back.
+        if (this.goLiveElement?.isConnected) this.goLiveElement.focus();
       }
     } finally {
       this.isWrappingUp = false;
@@ -1079,8 +1107,6 @@ export class StreamComponent
     this.destroyed = true;
     this.ringing?.close();
     if (this.channelName) this.socket.leaveRoom(this.channelName);
-    this.gamepadNavigation.clearAuxButtonActions();
-    this.gamepadNavigation.setBackAction(null);
     this.destroy$.next();
     this.destroy$.complete();
     this.mediaInput.stopPreview();

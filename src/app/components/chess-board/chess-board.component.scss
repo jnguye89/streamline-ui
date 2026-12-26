@@ -73,11 +73,6 @@
   // regardless of what's on it.
   min-width: 0;
   min-height: 0;
-  // The app-wide `.gamepad-focusable` class (added by GamepadFocusableDirective
-  // for TV d-pad focus styling, in src/styles/styles.scss) sets its own
-  // border-radius on every element it's applied to, chess squares included.
-  // That's what made each square render as a separate rounded pill instead
-  // of a seamless grid. Reset it here.
   border-radius: 0;
 
   // A cool slate-blue pairing (instead of the generic tournament green) to
@@ -123,31 +118,12 @@
     box-shadow: inset 0 0 0 2px rgba(255, 71, 87, 0.9);
   }
 
-  &.gamepad-focused {
+  &:focus-visible {
     outline: 3px solid #fff;
     outline-offset: -3px;
     z-index: 1;
   }
 
-  // Any square you click gets native browser focus, which (via
-  // GamepadFocusableDirective's focus listener, not just actual gamepad use)
-  // adds the app-wide `.gamepad-focused` class from src/styles/styles.scss.
-  // That global rule sets `background-color: rgba(255,255,255,0.08) !important`
-  // for its usual case (a plain dark panel button), which stomps this
-  // square's own light/dark background - and since nothing opaque sits
-  // behind it, what's left showing through is essentially the page's black
-  // backdrop. That's the "still highlighted/black square" after every move:
-  // it's just whichever square was last clicked, retaining focus. The white
-  // outline above is enough of a focus indicator on a checkerboard; restate
-  // each variant's real color with matching !important + higher specificity
-  // so the square's own color always wins here instead.
-  &.light.gamepad-focused {
-    background-color: #e8e6df !important;
-  }
-
-  &.dark.gamepad-focused {
-    background-color: #3d4f6c !important;
-  }
 }
 
 // Piece rendering itself (the SVG shapes, gradients, per-part styling) now

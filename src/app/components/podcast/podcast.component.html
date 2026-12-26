@@ -42,7 +42,7 @@
       </div>
     </div>
 
-    <div data-gamepad-line class="cam-bar">
+    <div class="cam-bar">
       <!-- The podcast camera is the webcam only for now; Screen needs the Live page's inputs. -->
       <div class="cam-group">
         <span class="cam-seg cam-seg--on">Webcam</span>
@@ -61,16 +61,16 @@
         <span class="cam-meter" aria-hidden="true">
           <span class="cam-meter__fill" [style.width.%]="micMuted ? 0 : micLevel"></span>
         </span>
-        <button gamepadFocusable class="cam-kbd" type="button"
+        <button class="cam-kbd" type="button"
           [attr.aria-pressed]="!micMuted"
-          [attr.aria-label]="(micMuted ? 'Unmute microphone' : 'Mute microphone') + ' (or press LB)'"
-          (click)="toggleMic()">LB</button>
+          [attr.aria-label]="(micMuted ? 'Unmute microphone' : 'Mute microphone')"
+          (click)="toggleMic()">{{ micMuted ? 'Unmute' : 'Mute' }}</button>
       </div>
 
       <div class="cam-group cam-audio cam-audio--muted" title="Screen audio is coming to podcasts soon">
         <span class="cam-ic" [style.--ic]="icon('speaker')"></span>Screen audio
         <span class="cam-meter" aria-hidden="true"><span class="cam-meter__fill" style="width: 0"></span></span>
-        <button type="button" class="cam-kbd" disabled aria-label="Screen audio is coming to podcasts soon">RB</button>
+        <button type="button" class="cam-kbd" disabled aria-label="Screen audio is coming to podcasts soon">Mute</button>
       </div>
 
       <span class="cam-sep"></span>
@@ -89,18 +89,18 @@
     </div>
 
     <!-- Recording: Invite people, Stop and save -->
-    <div data-gamepad-line class="cam-actions cam-actions--rec" *ngIf="isRecording; else setupActions">
-      <button gamepadFocusable type="button" class="cam-pill" (click)="openInvite()">
+    <div class="cam-actions cam-actions--rec" *ngIf="isRecording; else setupActions">
+      <button type="button" class="cam-pill" (click)="openInvite()">
         <span class="cam-ic" [style.--ic]="icon('invite')"></span>Invite people
       </button>
-      <button gamepadFocusable type="button" class="cam-pill" [disabled]="isStopping" (click)="stopAndSave()">
+      <button type="button" class="cam-pill" [disabled]="isStopping" (click)="stopAndSave()">
         <span class="rec-stop" aria-hidden="true"></span>{{ isStopping ? 'Saving…' : 'Stop and save' }}
       </button>
     </div>
 
     <ng-template #setupActions>
-    <div data-gamepad-line class="cam-actions">
-      <button gamepadFocusable type="button" class="cam-action cam-action--live" (click)="goTo('/stream')">
+    <div class="cam-actions">
+      <button type="button" class="cam-action cam-action--live" (click)="goTo('/stream')">
         <span class="cam-ic" [style.--ic]="icon('go_live')"></span>
         <span class="cam-action__text">
           <span class="cam-action__title">Go live</span>
@@ -108,7 +108,7 @@
         </span>
       </button>
 
-      <button gamepadFocusable type="button" class="cam-action cam-action--here"
+      <button type="button" class="cam-action cam-action--here"
         [disabled]="isStarting" (click)="startRecording()">
         <span class="cam-ic" [style.--ic]="icon('mic')"></span>
         <span class="cam-action__text">
@@ -117,7 +117,7 @@
         </span>
       </button>
 
-      <button gamepadFocusable type="button" class="cam-action" [disabled]="isStarting" (click)="openCall()">
+      <button type="button" class="cam-action" [disabled]="isStarting" (click)="openCall()">
         <span class="cam-ic" [style.--ic]="icon('call')"></span>
         <span class="cam-action__text">
           <span class="cam-action__title">Call</span>
@@ -126,13 +126,6 @@
       </button>
     </div>
     </ng-template>
-  </div>
-
-  <div class="cam-keyline">
-    <span class="cam-key"><span class="cam-cap">◀</span><span class="cam-cap">▲</span><span class="cam-cap">▼</span><span class="cam-cap">▶</span>Move</span>
-    <span class="cam-key"><span class="cam-cap">A</span>Choose</span>
-    <span class="cam-key"><span class="cam-cap cam-cap--sq">LB</span>Mic</span>
-    <span class="cam-key" *ngIf="!isRecording"><span class="cam-cap">B</span>Back to your profile</span>
   </div>
 
 </div>

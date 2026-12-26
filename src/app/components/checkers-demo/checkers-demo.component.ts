@@ -15,7 +15,6 @@
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { Component, EventEmitter, OnDestroy, OnInit, Output, PLATFORM_ID, inject } from '@angular/core';
 
-import { GamepadFocusableDirective } from '../../directives/gamepad-focusable.directive';
 import { toRC } from '../../checkers/board-geometry';
 import { PieceColor } from '../../checkers/checkers.types';
 import { Board, DARK, Side, initialBoard } from '../../checkers/engine/core/board';
@@ -45,7 +44,7 @@ const MAX_PLIES = 80;
 @Component({
   selector: 'app-checkers-demo',
   standalone: true,
-  imports: [CommonModule, PieceComponent, GamepadFocusableDirective],
+  imports: [CommonModule, PieceComponent],
   templateUrl: './checkers-demo.component.html',
   styleUrl: './checkers-demo.component.scss',
 })

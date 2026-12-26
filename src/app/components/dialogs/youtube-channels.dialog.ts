@@ -5,7 +5,6 @@ import { MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dial
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { first } from 'rxjs';
-import { GamepadFocusableDirective } from '../../directives/gamepad-focusable.directive';
 import { YoutubeChannelService } from '../../services/youtube-channel.service';
 import { YoutubeChannel } from '../../models/youtube-channel.model';
 import { ConfirmEndStreamDialog } from './confirm-stream.dialog';
@@ -28,7 +27,7 @@ interface ChannelRowState {
   selector: 'app-youtube-channels-dialog',
   templateUrl: './youtube-channels.dialog.html',
   styleUrl: './youtube-channels.dialog.scss',
-  imports: [CommonModule, FormsModule, MatDialogModule, MatButtonModule, MatIconModule, GamepadFocusableDirective],
+  imports: [CommonModule, FormsModule, MatDialogModule, MatButtonModule, MatIconModule],
 })
 export class YoutubeChannelsDialog implements OnInit {
   channels: ChannelRowState[] = [];

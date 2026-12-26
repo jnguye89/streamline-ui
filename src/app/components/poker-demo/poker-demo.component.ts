@@ -28,7 +28,6 @@ import {
   signal,
 } from '@angular/core';
 
-import { GamepadFocusableDirective } from '../../directives/gamepad-focusable.directive';
 import { PlayerView } from '../../poker/core/api';
 import { LocalTable } from '../../poker/placeholder/local-table';
 import { ScreenFlags } from '../../poker/poker.types';
@@ -50,7 +49,7 @@ const FLAGS: ScreenFlags = {
 @Component({
   selector: 'app-poker-demo',
   standalone: true,
-  imports: [TableScreenComponent, GamepadFocusableDirective],
+  imports: [TableScreenComponent],
   templateUrl: './poker-demo.component.html',
   styleUrl: './poker-demo.component.scss',
 })

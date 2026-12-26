@@ -1,20 +1,19 @@
 import { CommonModule } from '@angular/common';
 import { Component, Inject } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
-import { GamepadFocusableDirective } from '../../directives/gamepad-focusable.directive';
 
 // A viewer's "···" on a video card (handoff mockup 32_viewer_video_options).
 // Report goes to support by email for now; Block is left out until the API
 // has a block endpoint.
 @Component({
   standalone: true,
-  imports: [CommonModule, MatDialogModule, GamepadFocusableDirective],
+  imports: [CommonModule, MatDialogModule],
   template: `
     <div class="options">
       <h2 class="options-title">Options</h2>
       <p class="options-sub">Video<ng-container *ngIf="data.duration"> · {{ data.duration }}</ng-container> · by {{ data.ownerName }}</p>
 
-      <a gamepadFocusable class="row" [href]="reportHref" (click)="ref.close()">
+      <a class="row" [href]="reportHref" (click)="ref.close()">
         <span class="row-title"><span class="ic" style="--ic: url(/assets/icons/tv/report.svg)"></span>Report this video</span>
         <span class="row-sub">Tell skriin what is wrong with it</span>
       </a>
@@ -33,7 +32,7 @@ import { GamepadFocusableDirective } from '../../directives/gamepad-focusable.di
       width: 100%; box-sizing: border-box; margin-top: 12px; padding: 16px 22px;
       background: #26262a; border-radius: 12px; color: #fff; text-decoration: none; cursor: pointer;
     }
-    .row:focus, .row.gamepad-focused { outline: none; box-shadow: 0 0 0 4px #fff !important; }
+    .row:focus { outline: none; box-shadow: 0 0 0 4px #fff !important; }
     .row-title { display: flex; align-items: center; gap: 12px; font-size: 24px; font-weight: 600; }
     .row-sub { font-size: 18px; color: rgba(255,255,255,.72); font-weight: 500; }
     .ic {

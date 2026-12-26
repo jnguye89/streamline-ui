@@ -1,9 +1,8 @@
 import { ComponentFixture, TestBed, discardPeriodicTasks, fakeAsync, tick } from '@angular/core/testing';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 
 import { StreamPlatform } from '../../models/stream-key.model';
-import { GamepadNavigationService } from '../../services/gamepad-navigation.service';
 import { UserService } from '../../services/user.service';
 import { LINK_PAGE, StreamKeysDialog } from './stream-keys.dialog';
 
@@ -11,10 +10,14 @@ describe('StreamKeysDialog: Add key from a phone', () => {
   let fixture: ComponentFixture<StreamKeysDialog>;
   let dialog: StreamKeysDialog;
   let users: jasmine.SpyObj<UserService>;
+  let keys: Subject<KeyboardEvent>;
+  let close: jasmine.Spy;
   let statuses: ('waiting' | 'done' | 'expired')[];
 
   beforeEach(async () => {
     statuses = [];
+    keys = new Subject<KeyboardEvent>();
+    close = jasmine.createSpy('close');
     users = jasmine.createSpyObj<UserService>('UserService', [
       'getStreamKeys',
       'saveStreamKey',
@@ -34,15 +37,8 @@ describe('StreamKeysDialog: Add key from a phone', () => {
       imports: [StreamKeysDialog],
       providers: [
         { provide: UserService, useValue: users },
-        { provide: MatDialogRef, useValue: { close: jasmine.createSpy('close') } },
+        { provide: MatDialogRef, useValue: { close, backdropClick: () => new Subject(), keydownEvents: () => keys } },
         { provide: MatDialog, useValue: { open: jasmine.createSpy('open') } },
-        {
-          provide: GamepadNavigationService,
-          useValue: jasmine.createSpyObj('GamepadNavigationService', [
-            'clearFocus', 'requestFocus', 'setBackAction', 'setAuxButtonActions', 'clearAuxButtonActions',
-            'register', 'unregister',
-          ]),
-        },
       ],
     }).compileComponents();
 
@@ -112,6 +108,27 @@ describe('StreamKeysDialog: Add key from a phone', () => {
     discardPeriodicTasks();
   }));
 
+  it('Escape goes back to the list, then closes', fakeAsync(() => {
+    const escape = () => keys.next(new KeyboardEvent('keydown', { key: 'Escape' }));
+    dialog.openAdd(kick());
+    escape();
+    expect(dialog.adding).toBeNull();
+    expect(close).not.toHaveBeenCalled();
+    escape();
+    expect(close).toHaveBeenCalled();
+    tick(); // the focus-restore timer
+    discardPeriodicTasks();
+  }));
+
+  it('offers a Change button only for a platform with a saved key', () => {
+    kick().streamKey = 'sk';
+    kick().streamUrl = 'rtmps://ingest';
+    fixture.detectChanges();
+    const change = [...fixture.nativeElement.querySelectorAll('.sim-key--btn')]
+      .filter((b: HTMLElement) => b.textContent!.includes('Change')) as HTMLElement[];
+    expect(change.map((b) => b.textContent!.trim())).toEqual(['Change Kick key']);
+  });
+
   it('still offers typing on the TV when no code can be had', fakeAsync(() => {
     users.createStreamKeyLink.and.returnValue(throwError(() => new Error('offline')));
 
@@ -138,7 +155,7 @@ describe('StreamKeysDialog: Add key from a phone', () => {
     expect(dialog.status(row(StreamPlatform.TWITCH))).toContain('off');
   });
 
-  it('saves A on a row to the account, and puts it back if that fails', () => {
+  it('saves a row\'s switch to the account, and puts it back if that fails', () => {
     const youtube = dialog.platforms.find((e) => e.platform === StreamPlatform.YOUTUBE)!;
     youtube.streamKey = 'yt';
     youtube.on = true;

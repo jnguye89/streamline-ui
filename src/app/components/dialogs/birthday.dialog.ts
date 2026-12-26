@@ -6,7 +6,6 @@ import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
-import { GamepadFocusableDirective } from '../../directives/gamepad-focusable.directive';
 import { AgeService } from '../../services/age.service';
 
 /** "saved" with the date, or "underage" when the API removed the account (under 13). */
@@ -20,7 +19,7 @@ const MONTHS = [
 /**
  * Asks for a date of birth once, after signing in. Neutrally worded — it doesn't say what age
  * is needed — so nobody is nudged into a different answer. Dropdowns rather than a calendar,
- * so it works with a TV remote or gamepad as well as a mouse. Can't be dismissed without an
+ * so it works with a TV remote as well as a mouse. Can't be dismissed without an
  * answer.
  */
 @Component({
@@ -32,19 +31,19 @@ const MONTHS = [
       <div class="fields">
         <mat-form-field appearance="outline" class="month">
           <mat-label>Month</mat-label>
-          <mat-select gamepadFocusable [(ngModel)]="month" (selectionChange)="clampDay()">
+          <mat-select [(ngModel)]="month" (selectionChange)="clampDay()">
             <mat-option *ngFor="let name of months; let i = index" [value]="i + 1">{{ name }}</mat-option>
           </mat-select>
         </mat-form-field>
         <mat-form-field appearance="outline" class="day">
           <mat-label>Day</mat-label>
-          <mat-select gamepadFocusable [(ngModel)]="day">
+          <mat-select [(ngModel)]="day">
             <mat-option *ngFor="let d of days" [value]="d">{{ d }}</mat-option>
           </mat-select>
         </mat-form-field>
         <mat-form-field appearance="outline" class="year">
           <mat-label>Year</mat-label>
-          <mat-select gamepadFocusable [(ngModel)]="year" (selectionChange)="clampDay()">
+          <mat-select [(ngModel)]="year" (selectionChange)="clampDay()">
             <mat-option *ngFor="let y of years" [value]="y">{{ y }}</mat-option>
           </mat-select>
         </mat-form-field>
@@ -52,7 +51,7 @@ const MONTHS = [
       <p class="error" *ngIf="error">{{ error }}</p>
     </mat-dialog-content>
     <mat-dialog-actions align="end">
-      <button gamepadFocusable mat-raised-button color="primary" [disabled]="!birthDate || saving" (click)="save()">
+      <button mat-raised-button color="primary" [disabled]="!birthDate || saving" (click)="save()">
         <mat-spinner *ngIf="saving" diameter="18"></mat-spinner>
         <span *ngIf="!saving">Continue</span>
       </button>
@@ -76,7 +75,6 @@ const MONTHS = [
     MatFormFieldModule,
     MatSelectModule,
     MatProgressSpinnerModule,
-    GamepadFocusableDirective,
   ],
 })
 export class BirthdayDialog {

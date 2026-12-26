@@ -8,6 +8,7 @@ import { environment } from '../../../environments/environment';
 export class AgoraWatchService {
     private client: IAgoraRTCClient | null = null;
     private containerEl: HTMLElement | null = null;
+    private volume = 100;
 
     constructor(private http: HttpClient) { }
 
@@ -38,6 +39,12 @@ export class AgoraWatchService {
 
         // In case the host was already publishing before we attached listeners:
         await this.subscribeExistingRemoteUsers();
+    }
+
+    /** 0-100, for this stream and the ones after it. */
+    setVolume(volume: number): void {
+        this.volume = volume;
+        this.client?.remoteUsers.forEach((user) => user.audioTrack?.setVolume(volume));
     }
 
     async stop() {
@@ -74,6 +81,7 @@ export class AgoraWatchService {
         }
 
         if (mediaType === 'audio') {
+            user.audioTrack?.setVolume(this.volume);
             user.audioTrack?.play(); // no element needed
         }
     };
@@ -99,6 +107,7 @@ export class AgoraWatchService {
             }
             if (user.hasAudio) {
                 await this.client.subscribe(user, 'audio');
+                user.audioTrack?.setVolume(this.volume);
                 user.audioTrack?.play();
             }
         }

@@ -25,14 +25,6 @@ export const VIDEO_VISIBILITY_OPTIONS: readonly VideoVisibilityOption[] = [
   { value: 'rent_buy', label: 'Rent or buy', sub: 'You set the price', icon: 'tag' },
 ];
 
-/** The four controller keys that set a type in one press. */
-export const VISIBILITY_KEYS = {
-  lb: 'free',
-  rb: 'free_ads',
-  lt: 'subscribers',
-  rt: 'rent_buy',
-} as const satisfies Record<string, VideoVisibility>;
-
 export const RENT_PRICES = [99, 199, 299, 499] as const;
 export const BUY_PRICES = [499, 999, 1499, 1999] as const;
 export const DEFAULT_RENT_CENTS = 299;

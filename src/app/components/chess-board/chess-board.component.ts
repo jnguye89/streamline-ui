@@ -14,7 +14,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
 import { Chess, Square } from 'chess.js';
-import { GamepadFocusableDirective } from '../../directives/gamepad-focusable.directive';
 import { ChessPieceIconComponent, ChessPieceType } from '../chess-piece-icon/chess-piece-icon.component';
 
 interface BoardPiece {
@@ -36,7 +35,7 @@ const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 @Component({
   selector: 'app-chess-board',
   standalone: true,
-  imports: [CommonModule, GamepadFocusableDirective, ChessPieceIconComponent],
+  imports: [CommonModule, ChessPieceIconComponent],
   templateUrl: './chess-board.component.html',
   styleUrl: './chess-board.component.scss',
 })
@@ -47,7 +46,7 @@ export class ChessBoardComponent implements OnChanges {
   // an out-of-turn seated player both render read-only. Deliberately NOT
   // wired to the native `disabled` attribute on the square buttons (see
   // chess-board.component.html) - a disabled button can't receive focus at
-  // all, which made D-pad/keyboard navigation across the board go
+  // all, which made keyboard navigation across the board go
   // completely dead the moment it wasn't your turn (or you were only
   // spectating), even though nothing about *looking around* the board
   // should require a turn. onSquareClick() below already checks this input
@@ -59,13 +58,12 @@ export class ChessBoardComponent implements OnChanges {
   // Whether the game has actually started (both seats filled) - a separate
   // axis from `interactive` above. `interactive` is about whose *turn* it
   // is within a game that's already live, and deliberately leaves squares
-  // focusable even when it isn't your turn (see the comment above) so d-pad
+  // focusable even when it isn't your turn (see the comment above) so
   // "looking around" a live game still works. There's nothing to look
   // around on a game that's still 'waiting' for a second player though - no
   // moves made, nobody to spectate yet - so this one genuinely disables the
   // squares via the native `disabled` attribute (see the template) rather
-  // than just dimming them: GamepadNavigationService.isFocusable() already
-  // skips disabled buttons entirely, so the only thing left selectable on
+  // than just dimming them, so the only thing left selectable on
   // the page while this is false is the Join button. Defaults true so the
   // auto-play demo board (always interactive=false anyway, nothing to do
   // with a real game) doesn't need to think about this at all.

@@ -40,11 +40,13 @@ export class PlayerStateService {
         return this.volumeSubject.value;
     }
 
+    /** Until the page reloads, so a muted player isn't suddenly loud after visiting another page. */
+    muted = false;
+
     /**
      * Persists a 0-100 volume level (sessionStorage, same lifetime as
      * `current` above) so it survives navigating away from and back to a
-     * player page - e.g. Watch's D-pad up/down volume control (see
-     * WatchComponent.adjustVolume) would otherwise reset to its field
+     * player page, which would otherwise reset to its field
      * initializer's default every time the component is torn down and
      * recreated by a route change.
      */

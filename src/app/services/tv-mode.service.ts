@@ -1,6 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 
 const STORAGE_KEY = 'skriin.tvMode';
+const BOX_KEY = 'skriin.tvBox';
 /** Origin of the box's local Wi-Fi launcher (utilities/wifi-setup), which hands the kiosk off to skriin.com. */
 const KIOSK_LAUNCHER = /^http:\/\/(127\.0\.0\.1|localhost):5757\//;
 
@@ -17,12 +18,30 @@ const KIOSK_LAUNCHER = /^http:\/\/(127\.0\.0\.1|localhost):5757\//;
  */
 @Injectable({ providedIn: 'root' })
 export class TvModeService {
+  /**
+   * Only the box itself (or `?tv=1`), not any computer with a gamepad. For what the box can't do,
+   * like picking a file.
+   */
+  readonly isBox = this.detectBox();
   readonly isTv = signal(this.detect());
 
   constructor() {
     this.apply(this.isTv());
     if (typeof window !== 'undefined') {
       window.addEventListener('gamepadconnected', () => this.set(true));
+    }
+  }
+
+  private detectBox(): boolean {
+    if (typeof window === 'undefined') return false;
+    const flag = new URLSearchParams(window.location.search).get('tv');
+    try {
+      if (flag === '0') sessionStorage.removeItem(BOX_KEY);
+      else if (flag === '1' || KIOSK_LAUNCHER.test(document.referrer)) sessionStorage.setItem(BOX_KEY, '1');
+      return sessionStorage.getItem(BOX_KEY) === '1';
+    } catch {
+      // Storage blocked: only this page load knows.
+      return flag !== '0' && (flag === '1' || KIOSK_LAUNCHER.test(document.referrer));
     }
   }
 
