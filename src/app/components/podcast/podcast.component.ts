@@ -8,7 +8,7 @@ import { UserService } from "../../services/user.service";
 import { AgoraService } from "../../services/agora/agora.service";
 import { RtcService } from "../../services/agora/rtc.service";
 import { MatDialog } from "@angular/material/dialog";
-import { isTyping } from "../../services/gamepad-keys.service";
+import { GamepadKeysService, isTyping } from "../../services/gamepad-keys.service";
 import { AcceptCallModal } from "./../calls/accept-call.components";
 import { MatButtonModule } from "@angular/material/button";
 import { MatSnackBar } from "@angular/material/snack-bar";
@@ -36,6 +36,8 @@ export class PodcastComponent implements OnInit, AfterViewInit, OnDestroy {
   private replay = inject(ReplayService);
   // Mic on/off for the local preview stream (LB, or the button in the bar).
   micMuted = false;
+  /** Shows which controller buttons mute. */
+  readonly controller = inject(GamepadKeysService).connected;
   private destroy$ = new Subject<void>();
   private userId: number | undefined;
   isAuthenticated$ = this.deviceAuth.isAuthenticated$;

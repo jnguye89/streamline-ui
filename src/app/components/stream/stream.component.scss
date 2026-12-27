@@ -48,22 +48,6 @@
   background: #000;
 }
 
-// Under the top-right chip, out of the way of the bottom dock.
-.fullscreen-action {
-  position: absolute;
-  top: calc(var(--app-bar-height, 56px) + #{tv-camera.cam-px(84)});
-  right: tv-camera.cam-px(60);
-  z-index: 3;
-  display: grid;
-  width: 48px;
-  height: 48px;
-  place-items: center;
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  border-radius: 50%;
-  color: #fff;
-  background: rgba(0, 0, 0, 0.6);
-}
-
 .status-banner {
   position: fixed;
   left: 50%;
@@ -286,9 +270,6 @@
   background: #121214;
   font-size: max(14px, #{tv-camera.cam-px(22)});
 }
-
-// The people on the call take this corner.
-.preview-stage--busy .fullscreen-action { display: none; }
 
 // Once someone joins, they share the screen with you.
 .preview-stage--call {

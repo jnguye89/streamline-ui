@@ -14,7 +14,7 @@ import { FormsModule } from "@angular/forms";
 import { FlexLayoutModule } from "@angular/flex-layout";
 import { MatButtonModule } from "@angular/material/button";
 import { MatDialog } from "@angular/material/dialog";
-import { isTyping } from "../../services/gamepad-keys.service";
+import { GamepadKeysService, isTyping } from "../../services/gamepad-keys.service";
 import { MatIconModule } from "@angular/material/icon";
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Router } from "@angular/router";
@@ -109,6 +109,9 @@ const RESTREAM_LABELS: Record<RestreamState, (name: string) => string> = {
 /** The buttons under the live bar; the highlighted one decides the panel above it. */
 type SetupAction = 'live' | 'podcast' | 'call';
 
+/** Cameras that stand in for the screen next to a computer's own webcam. */
+const SECOND_CAMERA = /\b(iphone|ipad|virtual camera)\b/i;
+
 @Component({
   selector: "app-stream",
   standalone: true,
@@ -135,8 +138,6 @@ export class StreamComponent
 
   @ViewChild('video', { static: true })
   videoElement!: ElementRef<HTMLVideoElement>;
-  @ViewChild('previewStage', { static: true })
-  previewStageElement!: ElementRef<HTMLElement>;
 
   /** Go live has the first focus, whenever the setup buttons appear. */
   @ViewChild('goLiveButton') set goLiveButton(button: ElementRef<HTMLElement> | undefined) {
@@ -376,6 +377,8 @@ export class StreamComponent
 
   /** From End until you're done with "Who can watch the replay?": nothing new starts. */
   isWrappingUp = false;
+  /** Shows which controller buttons mute. */
+  readonly controller = inject(GamepadKeysService).connected;
   private isConfirmingEnd = false;
 
   /** Go live stays focusable while the page sets up, so it can have the first focus. */
@@ -631,8 +634,9 @@ export class StreamComponent
    * capture card (MediaInputDevice.isCaptureDevice - see
    * media-input-device-projection.ts), assign roles by that identity
    * instead, so a capture card and a real webcam land in the right slots
-   * even if they happen to enumerate in the "wrong" order. When neither or
-   * both are identified as capture hardware, there's no better signal
+   * even if they happen to enumerate in the "wrong" order. Next best is a
+   * phone (or OBS) beside a computer's own camera. When that doesn't tell
+   * them apart either, there's no better signal
    * than order, so fall back to the existing enumeration-order default
    * (screen-cam starts webcam-forward).
    */
@@ -641,17 +645,12 @@ export class StreamComponent
     overlay: string,
     videoInputs: readonly MediaInputDevice[],
   ): { screenId: string; webcamId: string } {
-    const primaryIsCapture = !!videoInputs.find(
-      (device) => device.deviceId === primary,
-    )?.isCaptureDevice;
-    const overlayIsCapture = !!videoInputs.find(
-      (device) => device.deviceId === overlay,
-    )?.isCaptureDevice;
-
-    if (primaryIsCapture && !overlayIsCapture) {
-      return { screenId: primary, webcamId: overlay };
-    }
-    if (overlayIsCapture && !primaryIsCapture) {
+    const screenLikeness = (id: string): number => {
+      const device = videoInputs.find(({ deviceId }) => deviceId === id);
+      if (device?.isCaptureDevice) return 2;
+      return SECOND_CAMERA.test(device?.displayLabel ?? '') ? 1 : 0;
+    };
+    if (screenLikeness(overlay) > screenLikeness(primary)) {
       return { screenId: overlay, webcamId: primary };
     }
     return { screenId: primary, webcamId: overlay };
@@ -961,14 +960,6 @@ export class StreamComponent
     if (!this.rtcStreamService.isLive$.value) return;
     const stream = this.mediaInput.previewSnapshot.stream;
     if (stream) await this.rtcStreamService.syncPublishedAudio(stream);
-  }
-
-  async toggleFullscreen(): Promise<void> {
-    if (document.fullscreenElement) {
-      await document.exitFullscreen();
-    } else {
-      await this.previewStageElement.nativeElement.requestFullscreen();
-    }
   }
 
   async retryInputs(): Promise<void> {

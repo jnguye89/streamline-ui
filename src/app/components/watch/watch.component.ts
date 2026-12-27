@@ -178,11 +178,13 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     switch (e.key) {
       case '[': // LB
+      case 'd': // D-pad left
       case 'PageUp': // the remote's previous
         // One video per press, however long it's held.
         if (!e.repeat && this.hasMany && this.canGoBack) this.previous();
         break;
       case ']': // RB
+      case 'g': // D-pad right
       case 'PageDown': // the remote's next
         if (!e.repeat && this.hasMany) this.next();
         break;
@@ -193,10 +195,10 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
         // Holding goes in smaller steps, to be able to stop at the right spot.
         this.skip(e.repeat ? this.BACK_S : this.AHEAD_S, e);
         break;
-      case 'r': // left stick up
+      case 'r': // D-pad up
         this.changeVolume(this.VOLUME_STEP);
         break;
-      case 'f': // left stick down
+      case 'f': // D-pad down
         this.changeVolume(-this.VOLUME_STEP);
         break;
       case 'u': // View / -

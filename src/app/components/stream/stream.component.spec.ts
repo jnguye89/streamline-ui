@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { GamepadKeysService } from '../../services/gamepad-keys.service';
 import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
@@ -348,6 +349,19 @@ describe('StreamComponent', () => {
       dialogs.pop();
       expect(mediaInput.setMicrophoneMuted).toHaveBeenCalledTimes(2);
       expect(swap).not.toHaveBeenCalled();
+    });
+
+    it('shows LB and RB on the Mute buttons, only with a controller', () => {
+      const labels = () =>
+        Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.cam-audio .cam-kbd')).map((el) => el.textContent);
+      fixture.detectChanges();
+      expect(labels()).toEqual(['Mute', 'Mute']);
+      TestBed.inject(GamepadKeysService).connected.set(true);
+      fixture.detectChanges();
+      expect(labels()).toEqual(['LBMute', 'RBMute']);
+      const hints = (group: string) => fixture.nativeElement.querySelector(`${group} > .cam-btn-hint`)?.textContent;
+      expect(hints('.mode-group')).toBe('Y');
+      expect(hints('.cam-swap')).toBe('X');
     });
 
     it('B leaves the page, but never a live', () => {
@@ -1411,6 +1425,28 @@ describe('StreamComponent screen/webcam role detection', () => {
     expect(mediaInput.selectVideo).toHaveBeenCalledWith('webcam-1');
     expect(mediaInput.selectOverlayVideo).toHaveBeenCalledWith('capture-1');
   });
+
+  for (const primary of ['mac', 'phone']) {
+    it(`keeps a phone as "screen" beside the built-in webcam, whichever was used last (${primary})`, async () => {
+      const camera = (deviceId: string, displayLabel: string) =>
+        ({ deviceId, groupId: deviceId, kind: 'videoinput' as const, displayLabel });
+      const { fixture } = await createFixture({
+        status: 'ready',
+        permission: 'granted',
+        videoInputs: [camera('mac', 'MacBook Air Camera'), camera('phone', 'Sam\u2019s iPhone Camera')],
+        audioInputs: [],
+        selection: { videoDeviceId: primary },
+        consoleSelection: {
+          overlayVideoDeviceId: primary === 'mac' ? 'phone' : 'mac',
+          gameAudioDeviceId: null,
+          microphoneDeviceId: null,
+        },
+        error: null,
+      });
+      expect(fixture.componentInstance.screenDeviceId).toBe('phone');
+      expect(fixture.componentInstance.webcamDeviceId).toBe('mac');
+    });
+  }
 
   it('identifies the console capture card as "screen" even when it enumerates before the webcam', async () => {
     const { fixture } = await createFixture({

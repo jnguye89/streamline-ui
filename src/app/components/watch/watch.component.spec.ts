@@ -151,6 +151,15 @@ describe('WatchComponent', () => {
       expect(previous).toHaveBeenCalledTimes(1);
     });
 
+    it('do the same as the D-pad, once however long it is held', () => {
+      press('g');
+      press('g', { repeat: true });
+      press('d');
+      press('d', { repeat: true });
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(previous).toHaveBeenCalledTimes(1);
+    });
+
     it('do the same as Page Up and Page Down', () => {
       press('PageDown');
       press('PageUp');

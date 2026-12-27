@@ -1,4 +1,4 @@
-<div #previewStage class="preview-stage" [class.preview-stage--call]="call.elapsed !== null" [class.preview-stage--busy]="call.active">
+<div class="preview-stage" [class.preview-stage--call]="call.elapsed !== null">
   <video
     #video
     class="primary-preview"
@@ -8,14 +8,6 @@
     id="local-player"
     aria-label="Selected stream input preview"
   ></video>
-  <button
-    class="fullscreen-action"
-    type="button"
-    aria-label="Toggle preview fullscreen"
-    (click)="toggleFullscreen()"
-  >
-    <mat-icon>fullscreen</mat-icon>
-  </button>
   <!-- The others in a call; RtcService puts a tile here for each. -->
   <div id="remote-container" class="call-people"></div>
 </div>
@@ -244,6 +236,7 @@
           [class.cam-seg--on]="displayMode === 'screen-cam'" [class.mode-btn--active]="displayMode === 'screen-cam'"
           [disabled]="!webcamDeviceId || !screenDeviceId || isApplyingInputs || isStarting"
           aria-label="Show screen and webcam" (click)="selectScreenCamMode()">Screen + cam</button>
+        <span class="cam-btn-hint" *ngIf="controller() && webcamDeviceId && screenDeviceId" aria-hidden="true">Y</span>
       </div>
 
       <div class="cam-group cam-swap" *ngIf="displayMode === 'screen-cam'">
@@ -254,6 +247,7 @@
           <span class="cam-ic" [style.--ic]="icon('swap')"></span>
         </button>
         <span [class.cam-dim]="isWebcamPrimary" aria-hidden="true">S</span>
+        <span class="cam-btn-hint" *ngIf="controller()" aria-hidden="true">X</span>
       </div>
 
       <span class="cam-sep"></span>
@@ -270,7 +264,7 @@
               [class.audio-toggle--muted]="mix.microphoneMuted"
               [attr.aria-pressed]="!mix.microphoneMuted"
               [attr.aria-label]="(mix.microphoneMuted ? 'Unmute microphone' : 'Mute microphone')"
-              (click)="toggleMicrophoneMute()">{{ mix.microphoneMuted ? 'Unmute' : 'Mute' }}</button>
+              (click)="toggleMicrophoneMute()"><span class="cam-btn-hint" *ngIf="controller()" aria-hidden="true">LB</span>{{ mix.microphoneMuted ? 'Unmute' : 'Mute' }}</button>
           </div>
 
           <div class="cam-group cam-audio" [class.cam-audio--muted]="mix.gameMuted">
@@ -283,7 +277,7 @@
               [class.audio-toggle--muted]="mix.gameMuted"
               [attr.aria-pressed]="!mix.gameMuted"
               [attr.aria-label]="(mix.gameMuted ? 'Unmute screen audio' : 'Mute screen audio')"
-              (click)="toggleGameMute()">{{ mix.gameMuted ? 'Unmute' : 'Mute' }}</button>
+              (click)="toggleGameMute()"><span class="cam-btn-hint" *ngIf="controller()" aria-hidden="true">RB</span>{{ mix.gameMuted ? 'Unmute' : 'Mute' }}</button>
           </div>
         </ng-container>
       </ng-container>
