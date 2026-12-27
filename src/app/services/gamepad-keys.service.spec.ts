@@ -38,12 +38,12 @@ describe('GamepadKeysService', () => {
       look(pad());
     }
     expect(sent).toEqual([
-      'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'x', 'y',
+      'r', 'f', 'd', 'g', 'Enter', 'Escape', 'x', 'y',
       'j', 'l', 'u', 'ContextMenu', '[', ']',
     ]);
   });
 
-  it('presses the arrows for a D-pad reported as axes', () => {
+  it('reads a D-pad reported as axes', () => {
     look(pad([], [0, 0, 0, 0, 0, 0, -1, 0], ''));
     look(pad([], [0, 0, 0, 0, 0, 0, 0, 0], ''));
     const hat = (value: number) => pad([], [0, 0, 0, 0, 0, 0, 0, 0, 0, value], '');
@@ -51,7 +51,7 @@ describe('GamepadKeysService', () => {
     look(hat(-3 / 7));
     look(hat(1.28));
     look(hat(1 / 7));
-    expect(sent).toEqual(['ArrowLeft', 'ArrowRight', 'ArrowDown']);
+    expect(sent).toEqual(['d', 'g', 'f']);
   });
 
   it('gives each stick its own keys, repeating, separate from the D-pad', () => {
@@ -64,11 +64,11 @@ describe('GamepadKeysService', () => {
       look(pad([], [0, 0, x, y]));
       look(pad());
     }
-    expect(sent).toEqual(['r', 'f', 'd', 'g', 'i', 'k', 'j', 'l']);
+    expect(sent).toEqual(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'i', 'k', 'j', 'l']);
     sent = [];
     look(pad([12], [-1, 0, 1, 0]));
     look(pad([12], [-1, 0, 1, 0]), 400);
-    expect(sent).toEqual(['ArrowUp', 'd', 'l', 'ArrowUp*', 'd*', 'l*']);
+    expect(sent).toEqual(['r', 'ArrowLeft', 'l', 'r*', 'ArrowLeft*', 'l*']);
     sent = [];
     look(pad([], [0.4, 0.4, 0.4, 0.4]));
     expect(sent).toEqual([]);
@@ -77,10 +77,10 @@ describe('GamepadKeysService', () => {
   it('repeats a held direction, but not a held button', () => {
     look(pad([15, 0]));
     look(pad([15, 0]), 300);
-    expect(sent).toEqual(['Enter', 'ArrowRight']);
+    expect(sent).toEqual(['Enter', 'g']);
     look(pad([15, 0]), 100);
     look(pad([15, 0]), 120);
-    expect(sent).toEqual(['Enter', 'ArrowRight', 'ArrowRight*', 'ArrowRight*']);
+    expect(sent).toEqual(['Enter', 'g', 'g*', 'g*']);
   });
 
   it('repeats a held trigger, once when the right stick is held the same way', () => {
@@ -105,7 +105,21 @@ describe('GamepadKeysService', () => {
     look(pad([14]));
     look(pad([12, 14]));
     look(pad([14]));
-    expect(sent).toEqual(['ArrowLeft']);
+    expect(sent).toEqual(['d']);
+  });
+
+  it('presses once for a stick that wobbles, and again when it turns or comes back', () => {
+    const stick = (x: number, y: number) => look(pad([], [x, y, 0, 0]));
+    stick(0.6, 0);
+    stick(0.5, 0);
+    stick(0.6, 0);
+    stick(0.6, 0.7);
+    expect(sent).toEqual(['ArrowRight']);
+    stick(0.2, 0.9);
+    expect(sent).toEqual(['ArrowRight', 'ArrowDown']);
+    stick(0, 0.3);
+    stick(0, 0.9);
+    expect(sent).toEqual(['ArrowRight', 'ArrowDown', 'ArrowDown']);
   });
 
   it('ignores what is held while another window is in front, and as you come back', () => {
@@ -140,7 +154,7 @@ describe('GamepadKeysService', () => {
       document.body.dispatchEvent(event);
       return event;
     };
-    look(pad([15]));
+    look(pad([], [1, 0, 0, 0]));
     expect(real('ArrowRight').defaultPrevented).toBeTrue();
     real('Escape');
     look(pad([1]));

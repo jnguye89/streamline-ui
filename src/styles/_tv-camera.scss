@@ -318,6 +318,28 @@
     cursor: pointer;
   }
 
+  // The controller button that does the same: LB, RB, X, Y.
+  .cam-btn-hint {
+    padding: 0.2em 0.5em;
+    border-radius: 0.5em;
+    background: rgba(255, 255, 255, 0.9);
+    color: #121214;
+    font-weight: 800;
+    line-height: 1.1;
+  }
+  // Makes room for them, so the end of the bar isn't cut off on a 1280-wide screen.
+  .cam-bar:has(.cam-btn-hint) .cam-meter { width: cam-px(44); }
+  .cam-group > .cam-btn-hint {
+    margin: 0 cam-px(8) 0 cam-px(4);
+    font-size: 0.72em;
+  }
+
+  .cam-kbd:has(.cam-btn-hint) {
+    grid-auto-flow: column;
+    gap: 0.5em;
+    padding-left: 0.4em;
+  }
+
   // R2 #6: Private and its On/Off pill.
   .cam-private {
     display: flex;

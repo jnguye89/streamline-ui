@@ -64,7 +64,7 @@
         <button class="cam-kbd" type="button"
           [attr.aria-pressed]="!micMuted"
           [attr.aria-label]="(micMuted ? 'Unmute microphone' : 'Mute microphone')"
-          (click)="toggleMic()">{{ micMuted ? 'Unmute' : 'Mute' }}</button>
+          (click)="toggleMic()"><span class="cam-btn-hint" *ngIf="controller()" aria-hidden="true">LB</span>{{ micMuted ? 'Unmute' : 'Mute' }}</button>
       </div>
 
       <div class="cam-group cam-audio cam-audio--muted" title="Screen audio is coming to podcasts soon">

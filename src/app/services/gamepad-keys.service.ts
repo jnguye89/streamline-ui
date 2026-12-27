@@ -17,17 +17,17 @@ export const GAMEPAD_KEYS: Record<number, string> = {
   8: 'u', // View / -
   9: 'ContextMenu', // Menu / +
   // 10 and 11, the stick clicks, are left out: they are easy to press by accident.
-  12: 'ArrowUp',
-  13: 'ArrowDown',
-  14: 'ArrowLeft',
-  15: 'ArrowRight',
+  12: 'r', // D-pad
+  13: 'f',
+  14: 'd',
+  15: 'g',
 };
 
-/** Up, down, left, right. The left stick isn't on WASD because A selects in the games. */
-const LEFT_STICK = ['r', 'f', 'd', 'g'] as const;
+/** Up, down, left, right. The left stick moves around; the D-pad isn't on WASD because A selects in the games. */
+const LEFT_STICK = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] as const;
 const RIGHT_STICK = ['i', 'k', 'j', 'l'] as const;
-const DPAD = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] as const;
-type DirectionKeys = typeof LEFT_STICK | typeof RIGHT_STICK | typeof DPAD;
+const DPAD = ['r', 'f', 'd', 'g'] as const;
+type DirectionKeys = readonly [string, string, string, string];
 
 /** `code` of the events sent here starts with this, for the rare screen that must tell them from typing. */
 export const GAMEPAD_CODE = 'Gamepad';
@@ -67,6 +67,8 @@ const KEY_CODES: Record<string, number> = {
 /** A timer, not animation frames: a quick tap must count even while the screen is slow to draw. */
 const LOOK_EVERY_MS = 16;
 const STICK_DEADZONE = 0.55;
+/** A held stick lets go below this, so a wobble at the edge isn't a second press. */
+const STICK_RELEASE = 0.4;
 const REPEAT_DELAY_MS = 360;
 const REPEAT_EVERY_MS = 115;
 /** The TV box's helper can turn a press into a real key press as well. Both land within this. */
@@ -151,14 +153,14 @@ export class GamepadKeysService implements OnDestroy {
         if (!key || !(button.pressed || button.value > 0.5)) return;
         // The triggers repeat while held, like the stick whose keys they share.
         const isTrigger = key === 'j' || key === 'l';
-        (key.startsWith('Arrow') ? dpad : isTrigger ? right : key === 'x' ? x : buttons).add(key);
+        (index >= 12 ? dpad : isTrigger ? right : key === 'x' ? x : buttons).add(key);
       });
       const arrow = pad.mapping === 'standard' ? null : dpadFromAxes(pad);
       if (arrow) dpad.add(arrow);
-      const move = direction(pad.axes[0], pad.axes[1], LEFT_STICK);
+      const move = direction(pad.axes[0], pad.axes[1], LEFT_STICK, this.left.key);
       if (move) left.add(move);
       // Other layouts put triggers on these axes.
-      const look = pad.mapping === 'standard' ? direction(pad.axes[2], pad.axes[3], RIGHT_STICK) : null;
+      const look = pad.mapping === 'standard' ? direction(pad.axes[2], pad.axes[3], RIGHT_STICK, this.right.key) : null;
       if (look) right.add(look);
     }
 
@@ -227,7 +229,11 @@ export class GamepadKeysService implements OnDestroy {
   };
 }
 
-function direction(x = 0, y = 0, [up, down, left, right]: DirectionKeys): string | null {
+function direction(x = 0, y = 0, keys: DirectionKeys, held: string | null = null): string | null {
+  const [up, down, left, right] = keys;
+  // The held way wins until the stick clearly goes another, so a sloppy push doesn't zigzag.
+  const along = held === up ? -y : held === down ? y : held === left ? -x : held === right ? x : 0;
+  if (along > STICK_RELEASE && along > 0.6 * Math.max(Math.abs(x), Math.abs(y))) return held;
   if (Math.max(Math.abs(x), Math.abs(y)) <= STICK_DEADZONE) return null;
   if (Math.abs(x) > Math.abs(y)) return x > 0 ? right : left;
   return y > 0 ? down : up;
@@ -240,7 +246,6 @@ function dpadFromAxes(pad: Gamepad): string | null {
   const hat = pad.axes[9];
   if (hat === undefined || Math.abs(hat) > 1.1) return null;
   // Eight steps clockwise from up; diagonals go to the nearest of up and down.
-  return ['ArrowUp', 'ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowUp'][
-    Math.round((hat + 1) * 3.5) % 8
-  ];
+  const [up, down, left, right] = DPAD;
+  return [up, up, right, down, down, down, left, up][Math.round((hat + 1) * 3.5) % 8];
 }
