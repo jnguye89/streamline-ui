@@ -1,7 +1,9 @@
+import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ComponentFixture, TestBed, discardPeriodicTasks, fakeAsync, tick } from '@angular/core/testing';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { Subject, of, throwError } from 'rxjs';
 
+import { RemotePointerService } from '../../services/remote-pointer.service';
 import { StreamPlatform } from '../../models/stream-key.model';
 import { UserService } from '../../services/user.service';
 import { LINK_PAGE, StreamKeysDialog } from './stream-keys.dialog';
@@ -169,5 +171,30 @@ describe('StreamKeysDialog: Add key from a phone', () => {
     fixture.detectChanges();
     expect(youtube.on).toBeFalse();
     expect(fixture.nativeElement.querySelector('.sim-error').textContent).toContain('Couldn’t switch YouTube on');
+  });
+
+  it("closes with the remote's Back: from Add key to the list, then the popup", async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [NoopAnimationsModule],
+      providers: [{ provide: UserService, useValue: users }],
+    });
+    const remote = TestBed.inject(RemotePointerService);
+    remote.start();
+    const ref = TestBed.inject(MatDialog).open(StreamKeysDialog, { autoFocus: false });
+    const closed = jasmine.createSpy('closed');
+    ref.beforeClosed().subscribe(closed);
+    const back = () => document.body.dispatchEvent(
+      new PointerEvent('pointerdown', { button: 2, pointerType: 'mouse', bubbles: true, cancelable: true }),
+    );
+
+    ref.componentInstance.adding = ref.componentInstance.platforms[0];
+    back();
+    expect(ref.componentInstance.adding).toBeNull();
+    expect(closed).not.toHaveBeenCalled();
+    back();
+    expect(closed).toHaveBeenCalled();
+    await new Promise((done) => setTimeout(done));
+    remote.ngOnDestroy();
   });
 });

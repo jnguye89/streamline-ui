@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
 import { isTyping } from '../../services/gamepad-keys.service';
+import { MediaButtonsService } from '../../services/media-buttons.service';
 import { HOME_SEO, SeoService } from '../../services/seo.service';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -188,12 +189,14 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
       case 'PageDown': // the remote's next
         if (!e.repeat && this.hasMany) this.next();
         break;
-      case 'j': // LT, right stick
-        this.skip(-this.BACK_S, e);
+      case 'ArrowLeft': // a remote has no other button for these
+      case 'ArrowRight':
+        // With a button highlighted they move to the next one. Up and Down highlight one.
+        if (!this.onControl(e)) this.skipKey(e.key === 'ArrowRight', e);
         break;
+      case 'j': // LT, right stick
       case 'l': // RT, right stick
-        // Holding goes in smaller steps, to be able to stop at the right spot.
-        this.skip(e.repeat ? this.BACK_S : this.AHEAD_S, e);
+        this.skipKey(e.key === 'l', e);
         break;
       case 'r': // D-pad up
         this.changeVolume(this.VOLUME_STEP);
@@ -213,9 +216,25 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
       case ' ':
       case 'Enter': // A
         // On a button or link they press it.
-        if (!(e.target instanceof Element && e.target.closest(this.CONTROL))) this.playPause(e);
+        if (!this.onControl(e)) this.playPause(e);
         break;
     }
+  }
+
+  private onControl(e: KeyboardEvent): boolean {
+    return e.target instanceof Element && !!e.target.closest(this.CONTROL);
+  }
+
+  private skipKey(ahead: boolean, e: KeyboardEvent): void {
+    // Holding goes in smaller steps, to be able to stop at the right spot.
+    this.skip(!ahead ? -this.BACK_S : e.repeat ? this.BACK_S : this.AHEAD_S, e);
+  }
+
+  /** The remote's next, previous and play/pause, which don't come as normal keys. */
+  private onMediaButton(act: () => void): void {
+    if (this.dialog.openDialogs.length > 0) return;
+    act();
+    this.onUserActivity();
   }
 
   private changeVolume(by: number): void {
@@ -263,13 +282,18 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
   private playPause(e: KeyboardEvent): void {
     if (!this.playingVod) return;
     e.preventDefault();
-    if (e.repeat) return;
+    if (!e.repeat) this.togglePlay();
+  }
 
+  private togglePlay(): void {
+    if (!this.playingVod) return;
     if (this.isYouTube(this.playingVod)) {
       const player = this.youtubePlayer;
       // 1 is playing and 3 is loading. These exist once YouTube's player is ready.
-      if ([1, 3].includes(player?.getPlayerState?.())) player.pauseVideo();
+      const playing = [1, 3].includes(player?.getPlayerState?.());
+      if (playing) player.pauseVideo();
       else player?.playVideo?.();
+      this.mediaButtons.playing(!playing);
     } else {
       const video = this.playerRef?.nativeElement;
       if (video?.paused) video.play().catch(() => { });
@@ -500,6 +524,7 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
     private seo: SeoService,
     private channelService: ChannelService,
     private userService: UserService,
+    private mediaButtons: MediaButtonsService,
   ) {
     this.volumeLevel = this.store.volume;
     this.agoraWatch.setVolume(this.store.muted ? 0 : this.volumeLevel);
@@ -507,6 +532,11 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnInit() {
     this.socket.connect();
+    this.mediaButtons.start({
+      next: () => this.onMediaButton(() => { if (this.hasMany) this.next(); }),
+      previous: () => this.onMediaButton(() => { if (this.hasMany && this.canGoBack) this.previous(); }),
+      playPause: () => this.onMediaButton(() => this.togglePlay()),
+    });
 
     this.socket.recordingStopped$.pipe(takeUntil(this.destroy$)).subscribe(e => {
       this.next();
@@ -768,6 +798,7 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.mediaButtons.stop();
     clearTimeout(this.volumeTimer);
     this.stopProgressPing();
     this.sendProgress(true);
@@ -1026,6 +1057,7 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
     // them behind a slow agoraWatch.stop(), making the controls feel
     // laggy instead of just fixing the actual data race).
     const item = this.currentItem;
+    this.mediaButtons.playing(true);
     const requestId = ++this.playRequestId;
     const stale = () => requestId !== this.playRequestId;
 
@@ -1293,6 +1325,7 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   onVideoPlay(): void {
+    this.mediaButtons.playing(true);
     this.startProgressPing();
     this.registerView();
   }
@@ -1310,6 +1343,8 @@ export class WatchComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   onVideoPause(): void {
+    // Not when it stops because something else comes on.
+    if (this.playingVod && this.playerRef?.nativeElement.currentSrc && !this.playerRef.nativeElement.ended) this.mediaButtons.playing(false);
     this.stopProgressPing();
     this.sendProgress();
   }

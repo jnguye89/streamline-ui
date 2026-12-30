@@ -144,3 +144,11 @@ body:has(app-link-page) #rotate-overlay {
   /* Also skriin.com/link: opened on a phone (scanning the TV's QR), so upright is normal. */
   display: none !important;
 }
+
+// An air mouse remote being used by its arrows (RemotePointerService): OK presses what has focus,
+// so the pointer must not look like it points at something, or be over a frame that takes the click.
+html.arrows-lead,
+html.arrows-lead * {
+  cursor: none !important;
+  pointer-events: none !important;
+}

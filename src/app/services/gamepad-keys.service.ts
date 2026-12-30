@@ -190,7 +190,8 @@ export class GamepadKeysService implements OnDestroy {
     }
   }
 
-  private press(key: string, repeat: boolean): void {
+  /** Presses a key on whatever has focus, as a controller button does. */
+  press(key: string, repeat: boolean): void {
     const now = performance.now();
     if (this.lastTyped.key === key && now - this.lastTyped.at < SAME_PRESS_MS) return;
     this.lastSent = { key, at: now };
