@@ -5,7 +5,7 @@ import { Router } from '@angular/router';
 export type Direction = 'up' | 'down' | 'left' | 'right';
 
 /** Every key the app navigates with. The controller sends them too (GamepadKeysService). */
-const ARROWS: Record<string, Direction> = {
+export const ARROWS: Record<string, Direction> = {
   ArrowUp: 'up',
   ArrowDown: 'down',
   ArrowLeft: 'left',
@@ -13,7 +13,7 @@ const ARROWS: Record<string, Direction> = {
 };
 
 const FOCUSABLE = 'a[href], button, input, select, textarea, mat-select, [tabindex]';
-const DIALOG = '.cdk-overlay-container mat-dialog-container';
+export const DIALOG = '.cdk-overlay-container mat-dialog-container';
 /** What the current page draws, as opposed to the top bar. */
 const PAGE = 'router-outlet ~ *';
 /** Where Escape goes from a page, by the first part of its address. Watch is home; the games have their own way out. */
@@ -25,7 +25,7 @@ const BACK: Record<string, string> = {
   login: '/watch',
 };
 /** Typed into, so Left and Right move the caret. */
-const TEXT_INPUT =
+export const TEXT_INPUT =
   'textarea, [contenteditable="true"], input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"])';
 
 /**
@@ -74,7 +74,7 @@ export class KeyboardNavigationService implements OnDestroy {
     const direction = ARROWS[e.key];
 
     if (direction) {
-      if (active && this.needsArrow(active, direction)) return;
+      if (active && needsArrow(active, direction)) return;
       if (this.move(direction)) e.preventDefault();
     } else if (e.key === 'Enter') {
       if (active) this.press(active, e);
@@ -141,15 +141,6 @@ export class KeyboardNavigationService implements OnDestroy {
     active.click();
   }
 
-  /** Text fields and native pickers keep the arrows they use. */
-  private needsArrow(el: HTMLElement, direction: Direction): boolean {
-    if (el.matches('select, textarea, [contenteditable="true"], input[type="number"], input[type="date"], input[type="range"]')) {
-      return true;
-    }
-    const horizontal = direction === 'left' || direction === 'right';
-    return horizontal && el instanceof HTMLInputElement && el.matches(TEXT_INPUT) && el.value !== '';
-  }
-
   private active(): HTMLElement | null {
     const el = this.doc.activeElement;
     return el instanceof HTMLElement && el !== this.doc.body ? el : null;
@@ -182,6 +173,15 @@ export class KeyboardNavigationService implements OnDestroy {
     const { width, height } = el.getBoundingClientRect();
     return width > 0 && height > 0 && getComputedStyle(el).visibility === 'visible';
   }
+}
+
+/** Text fields and native pickers keep the arrows they use. */
+export function needsArrow(el: HTMLElement, direction: Direction): boolean {
+  if (el.matches('select, textarea, [contenteditable="true"], input[type="number"], input[type="date"], input[type="range"]')) {
+    return true;
+  }
+  const horizontal = direction === 'left' || direction === 'right';
+  return horizontal && el instanceof HTMLInputElement && el.matches(TEXT_INPUT) && el.value !== '';
 }
 
 /**

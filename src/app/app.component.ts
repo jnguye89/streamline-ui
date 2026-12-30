@@ -11,6 +11,8 @@ import { DeviceAuthService } from "./services/device-auth.service";
 import { RecordingSocketService } from "./services/socket/recording.service";
 import { AgeService } from "./services/age.service";
 import { GamepadKeysService } from "./services/gamepad-keys.service";
+import { RemoteButtonsService } from "./services/remote-buttons.service";
+import { RemotePointerService } from "./services/remote-pointer.service";
 import { KeyboardNavigationService } from "./services/keyboard-navigation.service";
 import { BirthdayPromptService } from "./services/birthday-prompt.service";
 import { SeoService } from "./services/seo.service";
@@ -88,6 +90,8 @@ export class AppComponent implements OnInit {
     private accountMenu: AccountMenuService,
     private keyboard: KeyboardNavigationService,
     private gamepad: GamepadKeysService,
+    private remotePointer: RemotePointerService,
+    private remoteButtons: RemoteButtonsService,
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     private chessTurnNotifications: ChessTurnNotificationService
   ) {}
@@ -98,6 +102,8 @@ export class AppComponent implements OnInit {
     // First, so it can drop a key press that repeats a controller press.
     this.gamepad.start();
     this.keyboard.start();
+    this.remotePointer.start();
+    this.remoteButtons.start();
     // Connect the realtime socket app-wide, on launch, regardless of which
     // route the user lands on - previously this only happened inside
     // WatchComponent.ngOnInit(), so a personal "your turn" notification

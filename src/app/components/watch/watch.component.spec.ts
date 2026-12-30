@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { of } from 'rxjs';
 
@@ -167,6 +168,18 @@ describe('WatchComponent', () => {
       expect(previous).toHaveBeenCalledTimes(1);
     });
 
+    it("do the same as the remote's next and previous, but not behind a dialog", () => {
+      let now = 1000;
+      spyOn(performance, 'now').and.callFake(() => (now += 1000));
+      press('MediaTrackPrevious');
+      expect(previous).toHaveBeenCalledTimes(1);
+      press('MediaTrackNext');
+      expect(next).toHaveBeenCalledTimes(1);
+      spyOnProperty(TestBed.inject(MatDialog), 'openDialogs').and.returnValue([{} as never]);
+      press('MediaTrackNext');
+      expect(next).toHaveBeenCalledTimes(1);
+    });
+
     it('type in a text box, but still switch from the controller', () => {
       const input = fixture.nativeElement.appendChild(document.createElement('input'));
       press(']', {}, input);
@@ -176,7 +189,7 @@ describe('WatchComponent', () => {
     });
 
     it('leave the arrows and browser shortcuts alone', () => {
-      expect(press('ArrowRight').defaultPrevented).toBeFalse();
+      press('ArrowRight');
       press('ArrowLeft');
       press('[', { metaKey: true });
       expect(next).not.toHaveBeenCalled();
@@ -210,6 +223,24 @@ describe('WatchComponent', () => {
       expect(video.currentTime).toBe(60);
       press('j');
       expect(video.currentTime).toBe(50);
+    });
+
+    it('are also on Left and Right, unless a button is highlighted or there is nothing to skip', () => {
+      expect(press('ArrowRight')).toBeTrue();
+      expect(video.currentTime).toBe(60);
+      expect(press('ArrowLeft')).toBeTrue();
+      expect(video.currentTime).toBe(50);
+      time += 300;
+      press('ArrowRight', true);
+      expect(video.currentTime).toBe(60);
+      expect(press('ArrowUp')).toBeFalse();
+
+      const event = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true });
+      fixture.nativeElement.querySelector('button.profile').dispatchEvent(event);
+      expect(event.defaultPrevented).toBeFalse();
+      component.currentItem = { id: 'poker-demo', type: 'poker-demo' } as never;
+      expect(press('ArrowRight')).toBeFalse();
+      expect(video.currentTime).toBe(60);
     });
 
     it('stay within the video', () => {
